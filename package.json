@@ -1,6 +1,6 @@
 {
   "name": "hackathon-job-tracker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TrackForge — Local-first personal Hackathon & Job Application Tracker with hybrid URL/AI extraction and native Windows desktop launcher.",
   "license": "MIT",
   "private": true,

@@ -32,14 +32,26 @@ All of your applications, deadlines, notes, and optional API keys stay **100% on
 No Node.js or developer tools required.
 
 1. Go to the **[Releases page](https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest)** and download **`TrackForge-vX.Y.Z-win-x64.zip`**.
+   - *(Tip on Windows 11: right-click the downloaded ZIP → **Properties** → check **Unblock** → **OK** before extracting.)*
 2. **Extract the entire ZIP** to a permanent folder on your PC, such as `C:\Apps\TrackForge` or `C:\Users\<YourName>\Apps\TrackForge`.
    > Do **not** run `TrackForge.exe` from inside Windows' ZIP preview window — extract it first so the launcher can find its bundled runtime files.
 3. Open the extracted `TrackForge` folder and double-click **`TrackForge.exe`**.
-   - **Windows SmartScreen notice:** Because this open-source executable is unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"* on the first launch. Click **More info** → **Run anyway**.
-   - **WebView2 prerequisite:** Pre-installed on Windows 11 and almost all updated Windows 10 machines. If missing, install the [Microsoft Edge WebView2 Runtime (Evergreen)](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+   - **Windows SmartScreen notice:** Because this open-source executable is currently unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"* on the first launch. Click **More info** → **Run anyway**.
+   - **Windows 11 Smart App Control notice:** On clean Windows 11 installations with **Smart App Control** turned on, Windows blocks unsigned `.exe` files without a *"Run anyway"* button. **You do not need to disable Smart App Control** — launch TrackForge using the officially digitally signed Node.js runtime bundled inside the ZIP instead:
+     - Double-click **`Start-TrackForge-Browser.cmd`** *(after unblocking the ZIP)*, **OR**
+     - Open PowerShell inside the extracted `TrackForge` folder and run:
+       ```powershell
+       .\runtime\node\node.exe .\launcher\start-standalone.mjs
+       ```
+     This opens TrackForge in a standalone Edge/Chrome desktop app window (with the exact same local SQLite database at `%APPDATA%\TrackForge\tracker.db`).
+   - **WebView2 prerequisite (for `TrackForge.exe`):** Pre-installed on Windows 11 and almost all updated Windows 10 machines. If missing, install the [Microsoft Edge WebView2 Runtime (Evergreen)](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 4. **Add Desktop & Start Menu Shortcuts (Optional — 1 click):**
    - Double-click **`Create-Desktop-Shortcut.bat`** inside the extracted `TrackForge` folder, **OR**
    - Right-click the **TrackForge** icon in the Windows system tray → **Shortcuts** → **Create Desktop & Start Menu Shortcuts**.
+   - *Using Smart App Control?* Create a Smart-App-Control-compatible Desktop & Start Menu shortcut (pointing directly to the signed bundled `node.exe`) by running:
+     ```powershell
+     .\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts
+     ```
 
 #### System Tray Controls
 Right-click the **TrackForge** icon in the Windows system tray (near the clock) to:

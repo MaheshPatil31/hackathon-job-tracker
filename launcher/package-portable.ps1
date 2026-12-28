@@ -50,8 +50,11 @@ New-Item -ItemType Directory -Path (Join-Path $stageRoot "launcher\runtime") -Fo
 New-Item -ItemType Directory -Path (Join-Path $stageRoot "runtime\node") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $stageRoot ".next") -Force | Out-Null
 
-# 1. Native launcher
+# 1. Native launcher + signed-Node fallback launcher + icon
 Copy-Item -Force (Join-Path $projectDir "TrackForge.exe") (Join-Path $stageRoot "TrackForge.exe")
+Copy-Item -Force (Join-Path $PSScriptRoot "start-standalone.mjs") (Join-Path $stageRoot "launcher\start-standalone.mjs")
+$icoSrc = Join-Path $PSScriptRoot "trackforge.ico"
+if (Test-Path $icoSrc) { Copy-Item -Force $icoSrc (Join-Path $stageRoot "launcher\trackforge.ico") }
 
 # 2. WebView2 runtime DLLs
 foreach ($dll in @("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll")) {
@@ -84,7 +87,22 @@ if (Test-Path $licenseSrc) { Copy-Item -Force $licenseSrc (Join-Path $stageRoot 
 $envExampleSrc = Join-Path $projectDir ".env.local.example"
 if (Test-Path $envExampleSrc) { Copy-Item -Force $envExampleSrc (Join-Path $stageRoot ".env.local.example") }
 
-# 6. Helper scripts for Desktop & Start Menu shortcuts
+# 6. Signed-Node fallback launcher & helper scripts for Desktop / Start Menu shortcuts
+$browserLauncherCmd = @'
+@echo off
+setlocal
+title TrackForge
+set "TF_DIR=%~dp0"
+if not exist "%TF_DIR%runtime\node\node.exe" (
+  echo Bundled Node.js runtime not found. Please extract the entire TrackForge ZIP first.
+  pause
+  exit /b 1
+)
+"%TF_DIR%runtime\node\node.exe" "%TF_DIR%launcher\start-standalone.mjs" %*
+if errorlevel 1 pause
+'@
+Set-Content -Path (Join-Path $stageRoot "Start-TrackForge-Browser.cmd") -Value $browserLauncherCmd -Encoding ASCII
+
 $createShortcutBat = @'
 @echo off
 setlocal
@@ -127,9 +145,21 @@ TrackForge v$Version (Portable Windows Edition)
    - Optional: Double-click Create-Desktop-Shortcut.bat to add Desktop & Start Menu
      shortcuts (or right-click the TrackForge system tray icon -> Shortcuts).
 
-   Note on Windows SmartScreen:
-   Because this open-source build is unsigned, Windows may show "Windows protected
-   your PC" the first time. Click "More info" -> "Run anyway".
+   Note on Windows SmartScreen & Windows 11 Smart App Control:
+   - SmartScreen ("Windows protected your PC"):
+     Click "More info" -> "Run anyway".
+   - Windows 11 Smart App Control ("Smart App Control blocked an app that may be unsafe"):
+     Smart App Control blocks unsigned .exe files with no "Run anyway" button.
+     Do NOT disable Smart App Control. Instead, launch TrackForge using the
+     digitally signed Node.js runtime bundled in this folder:
+       Option A: Right-click the downloaded ZIP -> Properties -> check "Unblock"
+                 before extracting, then double-click Start-TrackForge-Browser.cmd.
+       Option B: Open PowerShell inside this TrackForge folder and run:
+                 .\runtime\node\node.exe .\launcher\start-standalone.mjs
+                 (Optional Desktop/Start Menu shortcut that works with Smart App Control:
+                 .\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts)
+     This opens TrackForge in a standalone Edge/Chrome app window with zero
+     security settings changed.
 
 2. WHERE YOUR DATA IS STORED
    - Database (entries, statuses, AI settings):
