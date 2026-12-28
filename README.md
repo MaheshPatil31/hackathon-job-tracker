@@ -84,18 +84,36 @@ npm run package:portable
 
 ---
 
-### Optional: AI-Assisted Extraction Setup
+### Optional (Recommended for Any Website): Free Gemini AI Extraction Setup
 
-URL parsing works completely offline/locally without any API key using platform parsers and heuristics. If you want AI enrichment for messy or unstructured pages:
+TrackForge works out of the box with **zero API keys** using built-in parsers for **Greenhouse, Lever, Ashby, Devpost, Devfolio, and Unstop** plus JSON-LD/OpenGraph heuristics.
 
-- **In the app (easiest):** Open **Settings** in TrackForge and paste a **Gemini** or **OpenAI** API key (stored locally in your SQLite database).
-- **Or via `.env.local`:** Copy `.env.local.example` to `.env.local` in your TrackForge folder and uncomment your key:
+However, if you paste links from **other company career pages, custom university portals, or lesser-known hackathon sites** (or paste unstructured page text), enabling **Google Gemini** makes extraction dramatically more accurate for deadlines, eligibility, compensation/prizes, requirements, and tags. **Google offers a free Gemini API tier** (no credit card required), which is more than enough for personal job & hackathon tracking.
+
+#### Step 1: Get Your Free Gemini API Key
+1. Go to **[Google AI Studio — API Keys](https://aistudio.google.com/apikey)** and sign in with your Google account.
+2. Click **Create API key** (if prompted, choose **Create API key in new project** — you do **not** need to enable billing for the free tier).
+3. Copy the generated key (it starts with `AIza...`). Keep it private and never share it publicly.
+
+#### Step 2: Add the Key & Select the Correct Model in TrackForge
+1. Open **TrackForge** and navigate to **Settings → AI Extraction** in the sidebar.
+2. Under **AI Provider**, click **Google Gemini**.
+3. Paste your key (`AIza...`) into the **API Key** field *(saved locally in your SQLite database)*.
+4. **Select the correct Model Name *(Important)*:**
+   - Make sure the **Model Name** field uses an exact, supported Gemini API model ID (lowercase with hyphens, no spaces):
+     - **`gemini-2.5-flash`** *(Recommended — filled in automatically; best mix of accuracy, speed, and free-tier quota)*
+     - **`gemini-2.5-flash-lite`** *(Optional lighter alternative if you want faster responses or higher free-tier rate limits)*
+   - > **Why the exact model name matters:** If you enter a display name with spaces (e.g. `Gemini 2.5 Flash`), a deprecated model (e.g. `gemini-1.5-flash`), or a model unavailable on your free tier, the Gemini API will reject the request and TrackForge will silently fall back to the basic scraper. You can always double-check active free-tier model IDs in the [Gemini API Models documentation](https://ai.google.dev/gemini-api/docs/models).
+5. Click **Save AI Settings** — you're done! Any URL or pasted text you extract will now automatically use Gemini enrichment.
+
+#### Alternative: Configure via `.env.local` or OpenAI
+- **Using `.env.local`:** Copy `.env.local.example` to `.env.local` in your TrackForge folder, uncomment your key, and restart TrackForge:
   ```env
   GEMINI_API_KEY=your_gemini_api_key_here
-  # or
+  # or (paid)
   OPENAI_API_KEY=your_openai_api_key_here
   ```
-  Restart TrackForge after editing `.env.local`.
+- **Using OpenAI instead:** In **Settings → AI Extraction**, select **OpenAI**, paste your `sk-...` key, keep the model set to **`gpt-4o-mini`**, and click **Save AI Settings**.
 
 ---
 
@@ -148,6 +166,12 @@ After steps 1–4, **zero files or traces** of TrackForge remain on your PC.
 - `src/components/` — Dashboard, Deadlines, Table, Kanban, Preview Modal, Detail Drawer, and Settings UI.
 - `launcher/` — Native C# WebView2 tray launcher (`TrackForgeLauncher.cs`), icon generator (`generate-icon.ps1`), local builder (`build-exe.ps1`), and portable ZIP packager (`package-portable.ps1`).
 - `.github/workflows/release.yml` — Automated GitHub Actions pipeline that builds and publishes the portable Windows release on every `v*` tag.
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for local development setup, architecture notes, parser contribution tips, and pull request guidelines.
 
 ---
 
