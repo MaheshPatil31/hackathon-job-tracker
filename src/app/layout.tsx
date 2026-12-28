@@ -1,27 +1,16 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { TrackerProvider } from "@/components/TrackerProvider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "TrackForge — Personal Hackathon & Job Tracker",
+  title: "TrackForge — Hackathon & Job Tracker",
   description:
-    "Paste any hackathon or job link to automatically extract details, track deadlines, and manage your pipeline privately with local SQLite.",
+    "High-contrast local-first hackathon and job application tracker with automatic URL extraction.",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('trackforge-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('trackforge-obsidian-mode')||'violet';document.documentElement.setAttribute('data-theme',s);document.documentElement.classList.toggle('dark',s!=='paper');document.documentElement.style.colorScheme=s==='paper'?'light':'dark';}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -29,15 +18,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" data-theme="violet" className="dark h-full antialiased" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="h-full overflow-hidden bg-[#f8f9fb] dark:bg-[#09090b] text-slate-900 dark:text-zinc-100 font-sans selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-100">
+      <body className="h-full overflow-hidden">
         <ThemeProvider>
           <TrackerProvider>
             <AppShell>{children}</AppShell>

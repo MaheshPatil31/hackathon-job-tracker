@@ -2,17 +2,26 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 
-export type ThemePreference = "light" | "dark" | "system";
+export type ThemePreference = "dark" | "light" | "system";
+export type SurfaceTone = "obsidian" | "violet" | "paper";
+
+export const SURFACE_TONES: { id: SurfaceTone; label: string; description: string }[] = [
+  { id: "violet", label: "Obsidian Violet", description: "Void black, bone ink & electric violet" },
+  { id: "obsidian", label: "Obsidian Lime", description: "Void black, bone ink & acid lime" },
+  { id: "paper", label: "Paper", description: "High-contrast bone white & void ink" },
+];
 
 interface ThemeContextValue {
   theme: ThemePreference;
   resolvedTheme: "light" | "dark";
+  surfaceTone: SurfaceTone;
   setTheme: (next: ThemePreference) => void;
   cycleTheme: () => void;
+  setSurfaceTone: (next: SurfaceTone) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const STORAGE_KEY = "trackforge-theme";
+const SURFACE_KEY = "trackforge-obsidian-mode";
 const listeners = new Set<() => void>();
 
 function notifyListeners() {
@@ -22,73 +31,79 @@ function notifyListeners() {
 function subscribeTheme(callback: () => void) {
   listeners.add(callback);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) callback();
+    if (e.key === SURFACE_KEY) callback();
   };
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  mq.addEventListener("change", callback);
   window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(callback);
-    mq.removeEventListener("change", callback);
     window.removeEventListener("storage", onStorage);
   };
 }
 
-function getThemeSnapshot(): ThemePreference {
+function getSurfaceSnapshot(): SurfaceTone {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    const saved = localStorage.getItem(SURFACE_KEY);
+    if (saved === "obsidian" || saved === "violet" || saved === "paper") return saved;
   } catch {
     // ignore
   }
-  return "system";
+  return "violet";
 }
 
-function getServerThemeSnapshot(): ThemePreference {
-  return "system";
-}
-
-function getResolvedSnapshot(): "light" | "dark" {
-  const pref = getThemeSnapshot();
-  if (pref === "light" || pref === "dark") return pref;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function getServerResolvedSnapshot(): "light" | "dark" {
-  return "light";
+function getServerSurfaceSnapshot(): SurfaceTone {
+  return "violet";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
-  const resolvedTheme = useSyncExternalStore(
+  const surfaceTone = useSyncExternalStore(
     subscribeTheme,
-    getResolvedSnapshot,
-    getServerResolvedSnapshot
+    getSurfaceSnapshot,
+    getServerSurfaceSnapshot
   );
 
+  const resolvedTheme: "light" | "dark" = surfaceTone === "paper" ? "light" : "dark";
+  const theme: ThemePreference = resolvedTheme;
+
   useEffect(() => {
+    document.documentElement.setAttribute("data-theme", surfaceTone);
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
     document.documentElement.style.colorScheme = resolvedTheme;
-  }, [resolvedTheme]);
+  }, [surfaceTone, resolvedTheme]);
 
-  const setTheme = useCallback((next: ThemePreference) => {
+  const setSurfaceTone = useCallback((next: SurfaceTone) => {
     try {
-      localStorage.setItem(STORAGE_KEY, next);
+      localStorage.setItem(SURFACE_KEY, next);
     } catch {
       // ignore
     }
     notifyListeners();
   }, []);
 
+  const setTheme = useCallback(
+    (next: ThemePreference) => {
+      setSurfaceTone(next === "light" ? "paper" : "violet");
+    },
+    [setSurfaceTone]
+  );
+
   const cycleTheme = useCallback(() => {
-    const order: ThemePreference[] = ["light", "dark", "system"];
-    const current = getThemeSnapshot();
+    const order: SurfaceTone[] = ["violet", "obsidian", "paper"];
+    const current = getSurfaceSnapshot();
     const next = order[(order.indexOf(current) + 1) % order.length];
-    setTheme(next);
-  }, [setTheme]);
+    setSurfaceTone(next);
+  }, [setSurfaceTone]);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, cycleTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        resolvedTheme,
+        surfaceTone,
+        setTheme,
+        cycleTheme,
+        setSurfaceTone,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

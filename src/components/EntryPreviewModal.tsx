@@ -1,18 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  Briefcase,
-  ClipboardPaste,
-  FileText,
-  Loader2,
-  Plus,
-  SlidersHorizontal,
-  Sparkles,
-  Trophy,
-  X,
-} from "lucide-react";
 import type {
   EntryType,
   ExtractedPayload,
@@ -20,6 +8,7 @@ import type {
   StatusColumn,
   TrackerEntry,
 } from "@/lib/types";
+import { ObsidianSelect } from "./ObsidianSelect";
 
 interface EntryPreviewModalProps {
   open: boolean;
@@ -33,10 +22,12 @@ interface EntryPreviewModalProps {
 type ModalTab = "essentials" | "details" | "paste";
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-500 transition";
+  "w-full h-10 border border-[var(--ln2)] bg-[var(--bg)] px-3.5 text-[14px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)] transition-colors";
 
-const LABEL_CLASS =
-  "block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-1";
+const TEXTAREA_CLASS =
+  "w-full border border-[var(--ln2)] bg-[var(--bg)] px-3.5 py-2.5 text-[14px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)] transition-colors resize-y";
+
+const LABEL_CLASS = "block ob-mono text-[11px] text-[var(--tx2)] mb-1.5";
 
 export function EntryPreviewModal(props: EntryPreviewModalProps) {
   if (!props.open) return null;
@@ -273,93 +264,77 @@ function EntryPreviewModalInner({
 
   const sourceLabel: Record<typeof extractionSource, string> = {
     scraper: "Smart Scraper",
-    "scraper+ai": "Smart Scraper + AI",
-    text: "Extracted from Text",
+    "scraper+ai": "Scraper + AI",
+    text: "From Pasted Text",
     "text+ai": "Text + AI",
     manual: "Manual Entry",
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-3 sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-6">
       <div className="fixed inset-0" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isEdit ? "Edit Entry" : "Review Extracted Details"}
-        className="relative z-10 bg-white dark:bg-[#131317] w-full max-w-2xl max-h-[min(86vh,680px)] rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 flex flex-col overflow-hidden"
+        aria-label={isEdit ? "Edit Entry" : "Add New Entry"}
+        className="relative z-10 bg-[var(--sf1)] w-full max-w-[760px] max-h-[min(88vh,740px)] border border-[var(--ln2)] border-t-2 border-t-[var(--accent)] shadow-2xl flex flex-col overflow-hidden"
       >
-        {/* Strictly Pinned Header */}
-        <div className="shrink-0 px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-4 bg-slate-50/70 dark:bg-zinc-900/60">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                type === "hackathon"
-                  ? "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
-                  : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
-              }`}
-            >
-              {type === "hackathon" ? (
-                <Trophy className="w-4 h-4" />
-              ) : (
-                <Briefcase className="w-4 h-4" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                {isEdit
-                  ? "Edit Entry"
-                  : title
-                  ? "Review Extracted Details"
-                  : "Add New Entry"}
-              </h2>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
-                <span className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">
-                  <Sparkles className="w-3 h-3" />
-                  {sourceLabel[extractionSource]}
+        {/* Pinned Header */}
+        <div className="shrink-0 px-6 py-4 border-b border-[var(--ln)] flex items-center justify-between gap-4 bg-[var(--bg)]/60">
+          <div className="min-w-0">
+            <h2 className="ob-condensed text-[26px] leading-none text-[var(--tx)] truncate">
+              {isEdit
+                ? "Edit Entry"
+                : title
+                ? "Review Extracted Details"
+                : "Add New Entry"}
+            </h2>
+            <div className="flex items-center gap-2.5 mt-1.5 ob-mono text-[11px] text-[var(--accent-text)]">
+              <span>{sourceLabel[extractionSource]}</span>
+              {confidence ? (
+                <span className="text-[var(--tx2)]">
+                  / {Math.round(confidence * 100)}% Match
                 </span>
-                {confidence ? <span>· {Math.round(confidence * 100)}% match</span> : null}
-              </div>
+              ) : null}
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 dark:text-zinc-500 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 transition cursor-pointer"
+            className="ob-mono text-[var(--tx2)] hover:text-[var(--tx)] px-2 py-1 transition cursor-pointer shrink-0"
             aria-label="Close modal"
           >
-            <X className="w-4 h-4" />
+            ESC
           </button>
         </div>
 
-        {/* Strictly Pinned Tabs */}
-        <div className="shrink-0 px-5 pt-2 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-1 bg-white dark:bg-[#131317]">
+        {/* Pinned Tabs */}
+        <div className="shrink-0 px-6 border-b border-[var(--ln)] flex items-center gap-6 bg-[var(--sf1)]">
           <button
             type="button"
             onClick={() => setActiveTab("essentials")}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition cursor-pointer ${
+            className={`py-3 text-[12.5px] font-bold uppercase tracking-[0.06em] border-b-2 transition cursor-pointer ${
               activeTab === "essentials"
-                ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                ? "border-[var(--accent)] text-[var(--tx)]"
+                : "border-transparent text-[var(--tx2)] hover:text-[var(--tx)]"
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
             Essentials
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("details")}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition cursor-pointer ${
+            className={`py-3 text-[12.5px] font-bold uppercase tracking-[0.06em] border-b-2 transition cursor-pointer inline-flex items-center gap-2 ${
               activeTab === "details"
-                ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                ? "border-[var(--accent)] text-[var(--tx)]"
+                : "border-transparent text-[var(--tx2)] hover:text-[var(--tx)]"
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
-            Details &amp; Notes
+            <span>Details &amp; Notes</span>
             {extraFieldsFilled > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 tabular-nums">
+              <span className="px-1.5 py-0.5 bg-[var(--sf2)] border border-[var(--ln)] font-mono text-[10px] text-[var(--accent-text)] tabular-nums leading-none">
                 {extraFieldsFilled}
               </span>
             )}
@@ -369,69 +344,63 @@ function EntryPreviewModalInner({
             <button
               type="button"
               onClick={() => setActiveTab("paste")}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition cursor-pointer ${
+              className={`py-3 text-[12.5px] font-bold uppercase tracking-[0.06em] border-b-2 transition cursor-pointer inline-flex items-center gap-2 ${
                 activeTab === "paste"
-                  ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  ? "border-[var(--accent)] text-[var(--tx)]"
+                  : "border-transparent text-[var(--tx2)] hover:text-[var(--tx)]"
               }`}
             >
-              <ClipboardPaste className="w-3.5 h-3.5" />
-              Paste Page Text
-              {warning && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
+              <span>Paste Page Text</span>
+              {warning && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />}
             </button>
           )}
         </div>
 
-        {/* Form wraps scrollable middle + strictly pinned footer */}
+        {/* Scrollable Body + Pinned Footer */}
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
             {warning && activeTab !== "paste" && (
-              <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                <div className="flex-1">
-                  <p className="leading-relaxed">{warning}</p>
-                  {!isEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("paste")}
-                      className="mt-1 font-semibold underline cursor-pointer"
-                    >
-                      Open Paste Page Text tab →
-                    </button>
-                  )}
-                </div>
+              <div className="border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200 flex items-center justify-between gap-4">
+                <p className="leading-snug">{warning}</p>
+                {!isEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("paste")}
+                    className="ob-mono text-amber-300 underline shrink-0 cursor-pointer"
+                  >
+                    Paste Text
+                  </button>
+                )}
               </div>
             )}
 
             {activeTab === "essentials" && (
-              <div className="space-y-3.5">
+              <div className="space-y-4 pb-2">
                 {/* Category, Status, Priority */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>Category</label>
-                    <div className="grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800">
+                    <div className="grid grid-cols-2 h-10 bg-[var(--bg)] border border-[var(--ln2)] p-0.5">
                       <button
                         type="button"
                         onClick={() => handleTypeSwitch("hackathon")}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                        className={`text-[12px] font-bold uppercase tracking-[0.04em] transition cursor-pointer ${
                           type === "hackathon"
-                            ? "bg-white dark:bg-zinc-800 text-violet-700 dark:text-violet-300 shadow-2xs"
-                            : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
+                            ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                            : "text-[var(--tx2)] hover:text-[var(--tx)]"
                         }`}
                       >
-                        <Trophy className="w-3.5 h-3.5" />
                         Hackathon
                       </button>
                       <button
                         type="button"
                         onClick={() => handleTypeSwitch("job")}
-                        className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                        className={`text-[12px] font-bold uppercase tracking-[0.04em] transition cursor-pointer ${
                           type === "job"
-                            ? "bg-white dark:bg-zinc-800 text-emerald-700 dark:text-emerald-300 shadow-2xs"
-                            : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
+                            ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                            : "text-[var(--tx2)] hover:text-[var(--tx)]"
                         }`}
                       >
-                        <Briefcase className="w-3.5 h-3.5" />
                         Job
                       </button>
                     </div>
@@ -439,35 +408,38 @@ function EntryPreviewModalInner({
 
                   <div>
                     <label className={LABEL_CLASS}>Status</label>
-                    <select
+                    <ObsidianSelect
+                      ariaLabel="Status"
                       value={status}
-                      onChange={(e) => setStatus(e.target.value)}
-                      className={INPUT_CLASS}
-                    >
-                      {availableStatuses.map((s) => (
-                        <option key={s.id} value={s.name}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setStatus}
+                      className="w-full"
+                      buttonClassName="w-full h-10 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] text-[14px] font-medium text-[var(--tx)] inline-flex items-center justify-between gap-2 hover:border-[var(--tx)] focus:outline-none focus:border-[var(--accent)] cursor-pointer transition"
+                      options={availableStatuses.map((s) => ({
+                        value: s.name,
+                        label: s.name,
+                      }))}
+                    />
                   </div>
 
                   <div>
                     <label className={LABEL_CLASS}>Priority</label>
-                    <select
+                    <ObsidianSelect
+                      ariaLabel="Priority"
                       value={priority}
-                      onChange={(e) => setPriority(e.target.value as Priority)}
-                      className={INPUT_CLASS}
-                    >
-                      <option value="high">High Priority</option>
-                      <option value="medium">Medium Priority</option>
-                      <option value="low">Low Priority</option>
-                    </select>
+                      onChange={(v) => setPriority(v as Priority)}
+                      className="w-full"
+                      buttonClassName="w-full h-10 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] text-[14px] font-medium text-[var(--tx)] inline-flex items-center justify-between gap-2 hover:border-[var(--tx)] focus:outline-none focus:border-[var(--accent)] cursor-pointer transition"
+                      options={[
+                        { value: "high", label: "High Priority" },
+                        { value: "medium", label: "Medium Priority" },
+                        { value: "low", label: "Low Priority" },
+                      ]}
+                    />
                   </div>
                 </div>
 
                 {/* Title & Organization */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "Hackathon Name *" : "Job Title / Role *"}
@@ -475,6 +447,7 @@ function EntryPreviewModalInner({
                     <input
                       type="text"
                       required
+                      autoFocus={!isEdit}
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder={
@@ -502,7 +475,7 @@ function EntryPreviewModalInner({
                 </div>
 
                 {/* Deadline, Prize/Salary, Mode */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "Submission Deadline" : "Next Deadline / OA"}
@@ -530,21 +503,24 @@ function EntryPreviewModalInner({
                   </div>
                   <div>
                     <label className={LABEL_CLASS}>Mode</label>
-                    <select
+                    <ObsidianSelect
+                      ariaLabel="Mode"
                       value={mode}
-                      onChange={(e) => setMode(e.target.value)}
-                      className={INPUT_CLASS}
-                    >
-                      <option value="">Unspecified</option>
-                      <option value="Remote">Remote / Online</option>
-                      <option value="Hybrid">Hybrid</option>
-                      <option value="In-Person">In-Person / On-Site</option>
-                    </select>
+                      onChange={setMode}
+                      className="w-full"
+                      buttonClassName="w-full h-10 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] text-[14px] font-medium text-[var(--tx)] inline-flex items-center justify-between gap-2 hover:border-[var(--tx)] focus:outline-none focus:border-[var(--accent)] cursor-pointer transition"
+                      options={[
+                        { value: "", label: "Unspecified" },
+                        { value: "Remote", label: "Remote / Online" },
+                        { value: "Hybrid", label: "Hybrid" },
+                        { value: "In-Person", label: "In-Person / On-Site" },
+                      ]}
+                    />
                   </div>
                 </div>
 
-                {/* Source Link, Platform, Location */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Source Link & Platform */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
                     <label className={LABEL_CLASS}>Source Link</label>
                     <input
@@ -567,6 +543,7 @@ function EntryPreviewModalInner({
                   </div>
                 </div>
 
+                {/* Location */}
                 <div>
                   <label className={LABEL_CLASS}>Location</label>
                   <input
@@ -581,9 +558,8 @@ function EntryPreviewModalInner({
             )}
 
             {activeTab === "details" && (
-              <div className="space-y-3.5">
-                {/* Secondary Dates */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>Applied / Saved Date</label>
                     <input
@@ -617,8 +593,7 @@ function EntryPreviewModalInner({
                   </div>
                 </div>
 
-                {/* Role/Theme, Team, Eligibility */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "Themes / Tracks" : "Employment Type"}
@@ -657,7 +632,6 @@ function EntryPreviewModalInner({
                   </div>
                 </div>
 
-                {/* Tags */}
                 <div>
                   <label className={LABEL_CLASS}>Tags &amp; Skills</label>
                   {tags.length > 0 && (
@@ -665,15 +639,16 @@ function EntryPreviewModalInner({
                       {tags.map((t) => (
                         <span
                           key={t}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono border border-[var(--ln2)] bg-[var(--sf2)] text-[var(--tx)]"
                         >
                           {t}
                           <button
                             type="button"
                             onClick={() => setTags(tags.filter((x) => x !== t))}
-                            className="hover:text-indigo-950 dark:hover:text-white cursor-pointer"
+                            className="text-[var(--tx2)] hover:text-[var(--accent-text)] cursor-pointer"
+                            aria-label={`Remove ${t}`}
                           >
-                            <X className="w-3 h-3" />
+                            ×
                           </button>
                         </span>
                       ))}
@@ -696,16 +671,14 @@ function EntryPreviewModalInner({
                     <button
                       type="button"
                       onClick={addTag}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                      className="ob-btn ob-btn-ghost !min-h-10 !h-10 !px-4 shrink-0"
                     >
-                      <Plus className="w-3.5 h-3.5" />
                       Add
                     </button>
                   </div>
                 </div>
 
-                {/* Summary & Requirements */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>Summary</label>
                     <textarea
@@ -713,7 +686,7 @@ function EntryPreviewModalInner({
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Summary of the hackathon or role..."
-                      className={INPUT_CLASS}
+                      className={TEXTAREA_CLASS}
                     />
                   </div>
                   <div>
@@ -727,13 +700,12 @@ function EntryPreviewModalInner({
                       value={requirementsText}
                       onChange={(e) => setRequirementsText(e.target.value)}
                       placeholder="One highlight per line..."
-                      className={INPUT_CLASS}
+                      className={TEXTAREA_CLASS}
                     />
                   </div>
                 </div>
 
-                {/* Submission Link & Personal Notes */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "GitHub / Submission Link" : "Resume / Portal Link"}
@@ -761,11 +733,9 @@ function EntryPreviewModalInner({
             )}
 
             {activeTab === "paste" && !isEdit && (
-              <div className="space-y-3">
-                <div className="rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-200/80 dark:border-zinc-800 p-3 text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
-                  Some sites (LinkedIn, Workday, login-walled portals) block automated fetching.
-                  Copy the page text (<kbd className="px-1 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-mono text-[10px]">Ctrl+A</kbd>{" "}
-                  then <kbd className="px-1 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-mono text-[10px]">Ctrl+C</kbd>) and paste it below to auto-fill all fields.
+              <div className="space-y-4">
+                <div className="bg-[var(--bg)] border border-[var(--ln)] px-4 py-3 text-[13.5px] text-[var(--tx2)] leading-relaxed">
+                  Some sites (LinkedIn, Workday, login-walled portals) block automated fetching. Copy the page text (<kbd className="kbd-cap">Ctrl A</kbd> then <kbd className="kbd-cap">Ctrl C</kbd>) and paste it below to auto-fill every field.
                 </div>
 
                 <textarea
@@ -773,7 +743,7 @@ function EntryPreviewModalInner({
                   value={pastedText}
                   onChange={(e) => setPastedText(e.target.value)}
                   placeholder="Paste the full job posting or hackathon page content here..."
-                  className={INPUT_CLASS}
+                  className={TEXTAREA_CLASS}
                 />
 
                 <div className="flex justify-end">
@@ -781,48 +751,40 @@ function EntryPreviewModalInner({
                     type="button"
                     disabled={extractingText}
                     onClick={handleExtractFromPastedText}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer shadow-2xs"
+                    className="ob-btn"
                   >
-                    {extractingText ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                    Extract Fields from Text
+                    {extractingText ? "Extracting..." : "Extract Fields"}
                   </button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Strictly Pinned Non-Scrolling Footer — Always Visible */}
-          <div className="shrink-0 px-5 py-3 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-900/70 flex items-center justify-between gap-3">
+          {/* Pinned Footer */}
+          <div className="shrink-0 px-6 py-4 border-t border-[var(--ln)] bg-[var(--bg)]/60 flex items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               {error ? (
-                <p className="text-xs font-medium text-rose-600 dark:text-rose-400 truncate">
-                  {error}
-                </p>
+                <p className="text-[13px] font-medium text-rose-400 truncate">{error}</p>
               ) : (
-                <p className="text-[11px] text-slate-400 dark:text-zinc-500 hidden sm:block">
-                  Saved privately to local SQLite
+                <p className="ob-mono text-[11px] text-[var(--tx3)] hidden sm:block">
+                  Saved locally in SQLite
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-zinc-300 hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition cursor-pointer"
+                className="px-4 py-2 text-[12.5px] font-bold uppercase tracking-[0.05em] text-[var(--tx2)] hover:text-[var(--tx)] transition cursor-pointer"
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition cursor-pointer shadow-2xs"
-              >
-                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {isEdit ? "Save Changes" : "Save to Tracker"}
+              <button type="submit" disabled={saving} className="ob-btn">
+                {saving
+                  ? "Saving..."
+                  : isEdit
+                  ? "Save Changes"
+                  : "Save to Tracker"}
               </button>
             </div>
           </div>

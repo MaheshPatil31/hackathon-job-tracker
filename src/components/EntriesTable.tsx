@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Briefcase, ExternalLink, MapPin, Plus, Trophy } from "lucide-react";
+import { Briefcase, ExternalLink, MapPin, Trophy } from "lucide-react";
 import type { EntryType, StatusColumn, TrackerEntry } from "@/lib/types";
 import {
   countdownBadgeClass,
@@ -10,6 +10,7 @@ import {
   PRIORITY_STYLES,
   STATUS_COLORS,
 } from "@/lib/ui-utils";
+import { ObsidianSelect } from "./ObsidianSelect";
 
 interface EntriesTableProps {
   entries: TrackerEntry[];
@@ -30,20 +31,19 @@ export function EntriesTable({
 
   if (entries.length === 0) {
     return (
-      <div className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-12 text-center">
-        <p className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
+      <div className="surface-panel border border-[var(--ln2)] p-14 text-center">
+        <p className="ob-condensed text-[26px] text-[var(--tx)]">
           No {typeContext === "hackathon" ? "hackathons" : typeContext === "job" ? "jobs" : "entries"} match your filters.
         </p>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-          Paste a link in the top bar to auto-extract details, or add one manually.
+        <p className="text-[15px] text-[var(--tx2)] mt-2">
+          Click Extract in the top navigation bar to auto-parse a link, or add one manually.
         </p>
         {onAddNew && (
           <button
             type="button"
             onClick={onAddNew}
-            className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
+            className="mt-6 ob-btn"
           >
-            <Plus className="w-3.5 h-3.5" />
             Add {typeContext === "hackathon" ? "Hackathon" : typeContext === "job" ? "Job" : "Entry"}
           </button>
         )}
@@ -52,11 +52,11 @@ export function EntriesTable({
   }
 
   return (
-    <div className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 shadow-2xs overflow-hidden flex flex-col max-h-full">
+    <div className="surface-panel border border-[var(--ln2)] overflow-hidden flex flex-col max-h-full">
       <div className="overflow-auto flex-1">
         <table className="w-full text-left border-collapse">
           <thead className="sticky top-0 z-10">
-            <tr className="border-b border-slate-200/80 dark:border-zinc-800 bg-slate-50/95 dark:bg-zinc-900/95 backdrop-blur-xs text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            <tr className="border-b border-[var(--ln2)] bg-[var(--sf2)] ob-mono text-[var(--tx2)]">
               <th className="py-3 pl-5 pr-3">
                 {typeContext === "hackathon"
                   ? "Hackathon"
@@ -138,30 +138,19 @@ export function EntriesTable({
                     className="py-3 px-3 whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <select
-                      aria-label={`Change status for ${entry.title}`}
+                    <ObsidianSelect
+                      ariaLabel={`Change status for ${entry.title}`}
                       value={entry.status}
-                      onChange={(e) => onStatusChange(entry.id, e.target.value)}
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${statusStyle.badge}`}
-                    >
-                      {typeStatuses.map((s) => (
-                        <option
-                          key={s.id}
-                          value={s.name}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100"
-                        >
-                          {s.name}
-                        </option>
-                      ))}
-                      {!typeStatuses.some((s) => s.name === entry.status) && (
-                        <option
-                          value={entry.status}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100"
-                        >
-                          {entry.status}
-                        </option>
-                      )}
-                    </select>
+                      onChange={(newStatus) => onStatusChange(entry.id, newStatus)}
+                      compact
+                      buttonClassName={`inline-flex items-center justify-between gap-1.5 h-7 rounded-full px-2.5 text-xs font-semibold border cursor-pointer whitespace-nowrap focus:outline-none ${statusStyle.badge}`}
+                      options={[
+                        ...typeStatuses.map((s) => ({ value: s.name, label: s.name })),
+                        ...(!typeStatuses.some((s) => s.name === entry.status)
+                          ? [{ value: entry.status, label: entry.status }]
+                          : []),
+                      ]}
+                    />
                   </td>
 
                   <td className="py-3 px-3 whitespace-nowrap">
