@@ -50,10 +50,19 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File launcher/package-portable.ps1 -Version "${{ steps.meta.outputs.version }}"
 
-      # Optional: Once approved by SignPath Foundation (https://signpath.io/) for free OSS code signing,
-      # sign TrackForge.exe before packaging (or build with -SkipBuild after signing) using:
-      #   signpath/github-action-submit-signing-request@v1
-      # so TrackForge.exe passes Windows 11 Smart App Control natively.
+      - name: Package Microsoft Store MSIX
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File launcher/package-msix.ps1 -Version "${{ steps.meta.outputs.version }}" -SkipBuild
+
+      - name: Upload Microsoft Store MSIX workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackForge-v${{ steps.meta.outputs.version }}-Microsoft-Store-MSIX
+          path: |
+            dist/msix/TrackForge-v${{ steps.meta.outputs.version }}-win-x64.msix
+            dist/msix/StoreListing-300x300.png
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         shell: powershell

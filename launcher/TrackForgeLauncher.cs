@@ -477,7 +477,10 @@ namespace TrackForgeLauncher
             menu.Items.Add(openItem);
             menu.Items.Add(browserItem);
             menu.Items.Add(dataItem);
-            menu.Items.Add(shortcutsMenu);
+            if (!IsRunningPackagedMsix())
+            {
+                menu.Items.Add(shortcutsMenu);
+            }
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(restartItem);
             menu.Items.Add(quitItem);
@@ -753,6 +756,19 @@ namespace TrackForgeLauncher
                 Process.Start(new ProcessStartInfo("http://127.0.0.1:" + _port) { UseShellExecute = true });
             }
             catch { }
+        }
+
+        private static bool IsRunningPackagedMsix()
+        {
+            try
+            {
+                string exePath = Application.ExecutablePath ?? "";
+                return exePath.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string FindNodeExecutable(string appDir)

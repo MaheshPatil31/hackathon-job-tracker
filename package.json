@@ -1,6 +1,6 @@
 {
   "name": "hackathon-job-tracker",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "TrackForge — Local-first personal Hackathon & Job Application Tracker with hybrid URL/AI extraction and native Windows desktop launcher.",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,8 @@
     "start": "next start",
     "lint": "eslint",
     "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build-exe.ps1",
-    "package:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/package-portable.ps1"
+    "package:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/package-portable.ps1",
+    "package:msix": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/package-msix.ps1"
   },
   "dependencies": {
     "cheerio": "^1.2.0",
