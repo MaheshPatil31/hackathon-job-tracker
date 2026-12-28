@@ -6,8 +6,8 @@ export type ThemePreference = "dark" | "light" | "system";
 export type SurfaceTone = "obsidian" | "violet" | "paper";
 
 export const SURFACE_TONES: { id: SurfaceTone; label: string; description: string }[] = [
-  { id: "obsidian", label: "Obsidian Lime", description: "Void black, bone ink & acid lime" },
   { id: "violet", label: "Obsidian Violet", description: "Void black, bone ink & electric violet" },
+  { id: "obsidian", label: "Obsidian Lime", description: "Void black, bone ink & acid lime" },
   { id: "paper", label: "Paper", description: "High-contrast bone white & void ink" },
 ];
 
@@ -47,11 +47,11 @@ function getSurfaceSnapshot(): SurfaceTone {
   } catch {
     // ignore
   }
-  return "obsidian";
+  return "violet";
 }
 
 function getServerSurfaceSnapshot(): SurfaceTone {
-  return "obsidian";
+  return "violet";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -81,13 +81,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback(
     (next: ThemePreference) => {
-      setSurfaceTone(next === "light" ? "paper" : "obsidian");
+      setSurfaceTone(next === "light" ? "paper" : "violet");
     },
     [setSurfaceTone]
   );
 
   const cycleTheme = useCallback(() => {
-    const order: SurfaceTone[] = ["obsidian", "violet", "paper"];
+    const order: SurfaceTone[] = ["violet", "obsidian", "paper"];
     const current = getSurfaceSnapshot();
     const next = order[(order.indexOf(current) + 1) % order.length];
     setSurfaceTone(next);

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "High-contrast local-first hackathon and job application tracker with automatic URL extraction.",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('trackforge-obsidian-mode')||'obsidian';document.documentElement.setAttribute('data-theme',s);document.documentElement.classList.toggle('dark',s!=='paper');document.documentElement.style.colorScheme=s==='paper'?'light':'dark';}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('trackforge-obsidian-mode')||'violet';document.documentElement.setAttribute('data-theme',s);document.documentElement.classList.toggle('dark',s!=='paper');document.documentElement.style.colorScheme=s==='paper'?'light':'dark';}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -18,7 +18,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="obsidian" className="dark h-full antialiased" suppressHydrationWarning>
+    <html lang="en" data-theme="violet" className="dark h-full antialiased" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

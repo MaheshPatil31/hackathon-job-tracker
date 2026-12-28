@@ -100,8 +100,9 @@ export function ObsidianPolyhedron({ className = "" }: { className?: string }) {
       ctx.clearRect(0, 0, w, h);
 
       const cs = getComputedStyle(document.documentElement);
-      const accent = cs.getPropertyValue("--accent").trim() || "#d7ff3f";
+      const accent = cs.getPropertyValue("--accent").trim() || "#b7a1ff";
       const isPaper = document.documentElement.getAttribute("data-theme") === "paper";
+      const isLime = document.documentElement.getAttribute("data-theme") === "obsidian";
 
       rotY += 0.0045;
       rotX += 0.0014;
@@ -139,7 +140,14 @@ export function ObsidianPolyhedron({ className = "" }: { className?: string }) {
 
       // Outer subtle glow behind polyhedron
       const glow = ctx.createRadialGradient(cx, cy, scale * 0.1, cx, cy, scale * 1.25);
-      glow.addColorStop(0, isPaper ? "rgba(0,0,0,0.08)" : "rgba(215, 255, 63, 0.14)");
+      glow.addColorStop(
+        0,
+        isPaper
+          ? "rgba(0,0,0,0.08)"
+          : isLime
+          ? "rgba(215, 255, 63, 0.14)"
+          : "rgba(183, 161, 255, 0.16)"
+      );
       glow.addColorStop(1, "transparent");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, w, h);
