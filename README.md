@@ -1,36 +1,156 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TrackForge — Personal Hackathon & Job Tracker
 
-## Getting Started
+A local-first, privacy-respecting **Hackathon & Job Application Tracker** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and Node's built-in **SQLite (`node:sqlite`)**, packaged with a lightweight native Windows WebView2 desktop launcher (`TrackForge.exe`).
 
-First, run the development server:
+All of your applications, deadlines, notes, and optional API keys stay **100% on your own machine** — no cloud account, no subscription, and no telemetry.
+
+---
+
+## Core Features
+
+- **Hybrid URL & Text Extraction Engine** (`src/lib/extractor/`)
+  - Quick-paste URL bar with automatic **Hackathon vs. Job** classification and an editable preview modal before saving.
+  - Platform-aware parsers (**Greenhouse, Lever, Ashby, Devpost, Devfolio, Unstop**) plus JSON-LD, OpenGraph, and text heuristics.
+  - Pasted-text fallback for login-walled or bot-protected job/hackathon pages.
+  - Optional AI enrichment (**Gemini** or **OpenAI**), configurable directly in the in-app **Settings** modal or via `.env.local`.
+- **Dashboard, Deadlines, Table & Kanban Views**
+  - Upcoming deadlines, assessment/interview dates, and submission countdowns with urgency badges.
+  - Searchable, filterable, sortable **Table** view with inline status updates.
+  - Drag-and-drop **Kanban** pipeline boards (separate Hackathons & Jobs pipelines) with custom status columns.
+  - Slide-over detail drawer for notes, submission/resume links, re-extraction, and **CSV / JSON export**.
+- **Native Windows Desktop Experience (`TrackForge.exe`)**
+  - Embedded **WebView2** desktop window with dark/light title bar matching Windows settings.
+  - System tray integration with single-instance protection (closing the window minimizes to tray for instant reopen).
+  - Bundles a portable **Node.js 24** runtime in GitHub Releases so Windows users don't even need Node.js installed.
+
+---
+
+## Installation Guide
+
+### Option 1: Windows Portable Desktop App (Recommended — Zero Setup)
+
+No Node.js or developer tools required.
+
+1. Go to the **[Releases page](https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest)** and download **`TrackForge-vX.Y.Z-win-x64.zip`**.
+2. **Extract the entire ZIP** to a permanent folder on your PC, such as `C:\Apps\TrackForge` or `C:\Users\<YourName>\Apps\TrackForge`.
+   > Do **not** run `TrackForge.exe` from inside Windows' ZIP preview window — extract it first so the launcher can find its bundled runtime files.
+3. Open the extracted `TrackForge` folder and double-click **`TrackForge.exe`**.
+   - **Windows SmartScreen notice:** Because this open-source executable is unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"* on the first launch. Click **More info** → **Run anyway**.
+   - **WebView2 prerequisite:** Pre-installed on Windows 11 and almost all updated Windows 10 machines. If missing, install the [Microsoft Edge WebView2 Runtime (Evergreen)](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+4. **Add Desktop & Start Menu Shortcuts (Optional — 1 click):**
+   - Double-click **`Create-Desktop-Shortcut.bat`** inside the extracted `TrackForge` folder, **OR**
+   - Right-click the **TrackForge** icon in the Windows system tray → **Shortcuts** → **Create Desktop & Start Menu Shortcuts**.
+
+#### System Tray Controls
+Right-click the **TrackForge** icon in the Windows system tray (near the clock) to:
+- **Open TrackForge** — bring the desktop window to the front
+- **Open in Default Browser** — open the local app in Chrome/Edge/Firefox
+- **Open Data Folder** — jump straight to your `tracker.db` folder for backup
+- **Shortcuts** — create or remove Desktop & Start Menu shortcuts
+- **Restart Local Server** — restart the local Node server without relaunching
+- **Quit TrackForge** — completely stop the background server and close the app
+
+---
+
+### Option 2: Run from Source (Windows, macOS & Linux)
+
+**Prerequisites:** [Node.js 24+](https://nodejs.org/) recommended (Node.js `22.5+` minimum for built-in `node:sqlite`).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/MaheshPatil31/hackathon-job-tracker.git
+cd hackathon-job-tracker
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Run in development mode:
+```bash
+npm run dev
+```
+Or build and run the production server:
+```bash
+npm run build
+npm start
+```
+Then open `http://localhost:3000` in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+#### Build the Windows Desktop Launcher Locally (Windows only)
+```powershell
+# Builds Next.js standalone + compiles TrackForge.exe + creates Desktop/Start Menu shortcuts
+npm run build:exe
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Optional: Package a self-contained portable ZIP (with bundled Node.js) into dist/
+npm run package:portable
+```
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+### Optional: AI-Assisted Extraction Setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+URL parsing works completely offline/locally without any API key using platform parsers and heuristics. If you want AI enrichment for messy or unstructured pages:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **In the app (easiest):** Open **Settings** in TrackForge and paste a **Gemini** or **OpenAI** API key (stored locally in your SQLite database).
+- **Or via `.env.local`:** Copy `.env.local.example` to `.env.local` in your TrackForge folder and uncomment your key:
+  ```env
+  GEMINI_API_KEY=your_gemini_api_key_here
+  # or
+  OPENAI_API_KEY=your_openai_api_key_here
+  ```
+  Restart TrackForge after editing `.env.local`.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Where Your Data Is Stored (Full Control & Privacy)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+TrackForge stores everything locally in well-known locations so you can back up, move, inspect, or delete your data at any time. **Zero Windows Registry keys are created or modified**, and **zero analytics/telemetry** are sent anywhere.
+
+| Data Type | Windows Location | macOS / Linux Location | Purpose |
+| :--- | :--- | :--- | :--- |
+| **SQLite Database** | `%APPDATA%\TrackForge\tracker.db` *(plus `-wal` / `-shm`)* | `<project>/data/tracker.db` | All your hackathons, jobs, notes, custom statuses, and saved AI settings |
+| **App Logs & WebView2 Profile** | `%LOCALAPPDATA%\TrackForge\` (`server.log`, `active-port.txt`, `WebView2Profile\`) | *(not used)* | Local server diagnostics and embedded browser cache/state |
+| **Shortcuts** *(only if created)* | `%USERPROFILE%\Desktop\TrackForge.lnk` and `%APPDATA%\Microsoft\Windows\Start Menu\Programs\TrackForge.lnk` | *(not used)* | Desktop & Start Menu launch icons |
+| **App Files** | Wherever you extracted the ZIP (e.g. `C:\Apps\TrackForge`) | Cloned repo folder | Application binaries and bundled Node.js runtime |
+
+### Tips for Managing Your Data
+- **Back up your data:** Quit TrackForge (so SQLite flushes WAL files), then copy `%APPDATA%\TrackForge\tracker.db` anywhere safe — or use the built-in **CSV / JSON export** inside the app.
+- **Custom database location:** Set the `TRACKFORGE_DATA_DIR` environment variable to any folder path before starting the server if you want to store `tracker.db` somewhere else (such as a synced folder).
+- **Upgrade without losing data:** Because your database lives in `%APPDATA%\TrackForge\tracker.db` (outside the app folder), you can quit TrackForge, replace your extracted app folder with a newer release ZIP, and launch `TrackForge.exe` — all your existing entries will still be there.
+
+---
+
+## Uninstallation Guide
+
+### Windows (Portable App)
+
+1. **Quit TrackForge:** Right-click the **TrackForge** icon in the Windows system tray and click **Quit TrackForge** (make sure it's not running in the background).
+2. **Remove Shortcuts** *(if you created them)*:
+   - Double-click **`Remove-Shortcuts.bat`** inside your TrackForge folder, **or** manually delete:
+     - `%USERPROFILE%\Desktop\TrackForge.lnk`
+     - `%APPDATA%\Microsoft\Windows\Start Menu\Programs\TrackForge.lnk`
+3. **Delete the App Folder:** Delete the folder where you extracted TrackForge (e.g., `C:\Apps\TrackForge`).
+4. **Remove All Personal Data & Cache *(Optional — Permanent)*:**
+   - Press `Win + R`, type `%LOCALAPPDATA%`, press Enter, and delete the **`TrackForge`** folder *(clears logs and WebView2 browser cache)*.
+   - Press `Win + R`, type `%APPDATA%`, press Enter, and delete the **`TrackForge`** folder *(permanently deletes `tracker.db` — skip this step if you want to keep your saved entries for later)*.
+
+After steps 1–4, **zero files or traces** of TrackForge remain on your PC.
+
+### macOS / Linux (From Source)
+1. Stop the running `npm run dev` / `npm start` process (`Ctrl + C`).
+2. Delete the cloned `hackathon-job-tracker` directory (back up `data/tracker.db` first if you want to keep your entries).
+
+---
+
+## Project Structure
+
+- `src/lib/db.ts` — SQLite schema (`entries`, `statuses`, `settings`), CRUD helpers, and database path resolution.
+- `src/lib/types.ts` — Shared TypeScript types and Zod schemas.
+- `src/lib/extractor/` — Hybrid extraction engine (`index.ts`, `platforms.ts`, `heuristics.ts`, `ai.ts`).
+- `src/app/api/` — REST API routes (`entries`, `entries/[id]`, `statuses`, `statuses/[id]`, `extract`, `settings`).
+- `src/components/` — Dashboard, Deadlines, Table, Kanban, Preview Modal, Detail Drawer, and Settings UI.
+- `launcher/` — Native C# WebView2 tray launcher (`TrackForgeLauncher.cs`), icon generator (`generate-icon.ps1`), local builder (`build-exe.ps1`), and portable ZIP packager (`package-portable.ps1`).
+- `.github/workflows/release.yml` — Automated GitHub Actions pipeline that builds and publishes the portable Windows release on every `v*` tag.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
