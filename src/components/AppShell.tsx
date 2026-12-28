@@ -138,23 +138,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="h-screen w-full overflow-hidden flex flex-col bg-[var(--bg)] text-[var(--tx)] relative">
       {/* Obsidian Floating Frosted Pill Navigation Capsule */}
       <div className="fixed top-3 left-0 right-0 z-50 flex justify-center px-3 pointer-events-none">
-        <header className="ob-cap pointer-events-auto flex items-center gap-1 sm:gap-2 pl-5 pr-1.5 py-1.5 max-w-full">
+        <header className="ob-cap pointer-events-auto flex items-center gap-1 lg:gap-2 pl-4 lg:pl-5 pr-1.5 py-1.5 w-auto max-w-[calc(100vw-24px)] overflow-hidden">
           <Link
             href="/"
-            className="flex items-center gap-2 pr-3 sm:pr-4 shrink-0 border-r border-[var(--ln)]"
+            className="flex items-center gap-2 pr-2.5 lg:pr-4 shrink-0 border-r border-[var(--ln)]"
           >
-            <span className="ob-display text-[19px] sm:text-[21px] tracking-[0.02em] text-[var(--tx)]">
+            <span className="ob-display text-[17px] lg:text-[21px] tracking-[0.02em] text-[var(--tx)]">
               TrackForge
             </span>
-            <span className="ob-rec" />
+            <span className="ob-rec shrink-0" />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-0.5 px-1">
+          <nav className="hidden md:flex items-center gap-0.5 px-0.5 min-w-0">
             {navItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`px-3.5 py-2 rounded-full text-[12.5px] font-bold uppercase tracking-[0.05em] transition whitespace-nowrap inline-flex items-center gap-1.5 ${
+                className={`px-2.5 lg:px-3.5 py-2 rounded-full text-[11.5px] lg:text-[12.5px] font-bold uppercase tracking-[0.04em] transition whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${
                   item.active
                     ? "bg-[var(--accent)] text-[var(--on-accent)]"
                     : "text-[var(--tx2)] hover:text-[var(--tx)] hover:bg-[var(--sf2)]"
@@ -178,28 +178,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          <div className="flex items-center gap-1.5 pl-1 shrink-0">
+          <div className="flex items-center gap-1 lg:gap-1.5 pl-0.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setUrlBarOpen((prev) => !prev);
                 requestAnimationFrame(() => urlInputRef.current?.focus());
               }}
-              className="hidden sm:inline-flex px-3 py-2 rounded-full text-[11.5px] font-mono uppercase tracking-[0.06em] text-[var(--tx2)] hover:text-[var(--tx)] hover:bg-[var(--sf2)] transition cursor-pointer"
+              className="hidden sm:inline-flex px-2.5 lg:px-3 py-2 rounded-full text-[11px] lg:text-[11.5px] font-mono uppercase tracking-[0.05em] text-[var(--tx2)] hover:text-[var(--tx)] hover:bg-[var(--sf2)] transition cursor-pointer shrink-0"
             >
               Extract
             </button>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden lg:inline-flex px-3 py-2 rounded-full text-[11.5px] font-mono uppercase tracking-[0.06em] text-[var(--tx2)] hover:text-[var(--tx)] hover:bg-[var(--sf2)] transition cursor-pointer"
+              className="hidden xl:inline-flex px-3 py-2 rounded-full text-[11.5px] font-mono uppercase tracking-[0.06em] text-[var(--tx2)] hover:text-[var(--tx)] hover:bg-[var(--sf2)] transition cursor-pointer shrink-0"
             >
               Ctrl K
             </button>
             <button
               type="button"
               onClick={() => openManualModal(defaultAddType, false)}
-              className="px-4 py-2 rounded-full bg-[var(--tx)] text-[var(--bg)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] text-[12px] font-extrabold uppercase tracking-[0.04em] transition cursor-pointer whitespace-nowrap"
+              className="px-3 lg:px-4 py-2 rounded-full bg-[var(--tx)] text-[var(--bg)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] text-[11.5px] lg:text-[12px] font-extrabold uppercase tracking-[0.04em] transition cursor-pointer whitespace-nowrap shrink-0"
             >
               New Entry
             </button>

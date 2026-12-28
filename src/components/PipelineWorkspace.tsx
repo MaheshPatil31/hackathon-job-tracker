@@ -12,6 +12,7 @@ import {
 import type { EntryType, Priority } from "@/lib/types";
 import { EntriesTable } from "./EntriesTable";
 import { KanbanBoard } from "./KanbanBoard";
+import { ObsidianSelect } from "./ObsidianSelect";
 import { useTracker } from "./TrackerProvider";
 
 type ViewMode = "kanban" | "table";
@@ -129,78 +130,64 @@ export function PipelineWorkspace({ type }: { type: EntryType }) {
         </div>
 
         {/* Filter & View Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-44 sm:w-52">
-            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative w-48 sm:w-56">
+            <Search className="w-3.5 h-3.5 text-[var(--tx3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isHackathon ? "Search hackathons..." : "Search jobs, stack..."}
-              className="w-full h-8 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pl-8 pr-3 text-xs text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+              className="w-full h-9 border border-[var(--ln2)] bg-[var(--bg)] pl-9 pr-3 text-[13px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)]"
             />
           </div>
 
           {viewMode === "table" && (
-            <select
-              aria-label="Filter by status"
+            <ObsidianSelect
+              ariaLabel="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              {typeStatuses.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: "all", label: "All Statuses" },
+                ...typeStatuses.map((s) => ({ value: s.name, label: s.name })),
+              ]}
+            />
           )}
 
-          <select
-            aria-label="Filter by priority"
+          <ObsidianSelect
+            ariaLabel="Filter by priority"
             value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-8 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
-          >
-            <option value="all">All Priorities</option>
-            <option value="high">High Priority</option>
-            <option value="medium">Medium Priority</option>
-            <option value="low">Low Priority</option>
-          </select>
+            onChange={setPriorityFilter}
+            options={[
+              { value: "all", label: "All Priorities" },
+              { value: "high", label: "High Priority" },
+              { value: "medium", label: "Medium Priority" },
+              { value: "low", label: "Low Priority" },
+            ]}
+          />
 
-          <div className="h-8 inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 text-xs text-slate-700 dark:text-zinc-200">
-            <ArrowUpDown className="w-3 h-3 text-slate-400 dark:text-zinc-500" />
-            <select
-              aria-label="Sort entries"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="bg-transparent font-medium focus:outline-none cursor-pointer"
-            >
-              <option value="deadline" className="bg-white dark:bg-zinc-900">
-                Soonest Deadline
-              </option>
-              <option value="updated" className="bg-white dark:bg-zinc-900">
-                Recently Updated
-              </option>
-              <option value="priority" className="bg-white dark:bg-zinc-900">
-                Highest Priority
-              </option>
-              <option value="title" className="bg-white dark:bg-zinc-900">
-                Title A–Z
-              </option>
-            </select>
-          </div>
+          <ObsidianSelect
+            ariaLabel="Sort entries"
+            value={sortBy}
+            onChange={(v) => setSortBy(v as SortOption)}
+            prefixIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
+            options={[
+              { value: "deadline", label: "Soonest Deadline" },
+              { value: "updated", label: "Recently Updated" },
+              { value: "priority", label: "Highest Priority" },
+              { value: "title", label: "Title A–Z" },
+            ]}
+          />
 
           {/* View Mode Toggle */}
-          <div className="h-8 inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800">
+          <div className="h-9 inline-flex p-0.5 bg-[var(--bg)] border border-[var(--ln2)]">
             <button
               type="button"
               onClick={() => handleSetViewMode("table")}
-              className={`inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 text-[12.5px] font-bold uppercase tracking-[0.04em] transition cursor-pointer ${
                 viewMode === "table"
-                  ? "bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "text-[var(--tx2)] hover:text-[var(--tx)]"
               }`}
             >
               <TableIcon className="w-3.5 h-3.5" />
@@ -209,10 +196,10 @@ export function PipelineWorkspace({ type }: { type: EntryType }) {
             <button
               type="button"
               onClick={() => handleSetViewMode("kanban")}
-              className={`inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 text-[12.5px] font-bold uppercase tracking-[0.04em] transition cursor-pointer ${
                 viewMode === "kanban"
-                  ? "bg-white dark:bg-zinc-800 text-indigo-700 dark:text-indigo-300 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "text-[var(--tx2)] hover:text-[var(--tx)]"
               }`}
             >
               <Columns3 className="w-3.5 h-3.5" />
@@ -223,11 +210,7 @@ export function PipelineWorkspace({ type }: { type: EntryType }) {
           <button
             type="button"
             onClick={() => openManualModal(type, false)}
-            className={`h-8 px-3 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1 transition cursor-pointer shadow-2xs ${
-              isHackathon
-                ? "bg-violet-600 hover:bg-violet-500"
-                : "bg-emerald-600 hover:bg-emerald-500"
-            }`}
+            className="ob-btn !min-h-9 !h-9 !px-4 !text-[12.5px]"
           >
             <Plus className="w-3.5 h-3.5" />
             Add

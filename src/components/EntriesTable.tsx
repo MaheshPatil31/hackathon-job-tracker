@@ -10,6 +10,7 @@ import {
   PRIORITY_STYLES,
   STATUS_COLORS,
 } from "@/lib/ui-utils";
+import { ObsidianSelect } from "./ObsidianSelect";
 
 interface EntriesTableProps {
   entries: TrackerEntry[];
@@ -137,30 +138,19 @@ export function EntriesTable({
                     className="py-3 px-3 whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <select
-                      aria-label={`Change status for ${entry.title}`}
+                    <ObsidianSelect
+                      ariaLabel={`Change status for ${entry.title}`}
                       value={entry.status}
-                      onChange={(e) => onStatusChange(entry.id, e.target.value)}
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${statusStyle.badge}`}
-                    >
-                      {typeStatuses.map((s) => (
-                        <option
-                          key={s.id}
-                          value={s.name}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100"
-                        >
-                          {s.name}
-                        </option>
-                      ))}
-                      {!typeStatuses.some((s) => s.name === entry.status) && (
-                        <option
-                          value={entry.status}
-                          className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100"
-                        >
-                          {entry.status}
-                        </option>
-                      )}
-                    </select>
+                      onChange={(newStatus) => onStatusChange(entry.id, newStatus)}
+                      compact
+                      buttonClassName={`inline-flex items-center justify-between gap-1.5 h-7 rounded-full px-2.5 text-xs font-semibold border cursor-pointer whitespace-nowrap focus:outline-none ${statusStyle.badge}`}
+                      options={[
+                        ...typeStatuses.map((s) => ({ value: s.name, label: s.name })),
+                        ...(!typeStatuses.some((s) => s.name === entry.status)
+                          ? [{ value: entry.status, label: entry.status }]
+                          : []),
+                      ]}
+                    />
                   </td>
 
                   <td className="py-3 px-3 whitespace-nowrap">
