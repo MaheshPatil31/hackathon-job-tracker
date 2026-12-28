@@ -3,13 +3,11 @@
 import React, { useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowUpDown,
-  Briefcase,
   Columns3,
   Loader2,
   Plus,
   Search,
   Table as TableIcon,
-  Trophy,
 } from "lucide-react";
 import type { EntryType, Priority } from "@/lib/types";
 import { EntriesTable } from "./EntriesTable";
@@ -120,27 +118,14 @@ export function PipelineWorkspace({ type }: { type: EntryType }) {
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Compact Page Toolbar */}
-      <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/60 dark:bg-[#111114]/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-              isHackathon
-                ? "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400"
-                : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
-            }`}
-          >
-            {isHackathon ? <Trophy className="w-4 h-4" /> : <Briefcase className="w-4 h-4" />}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-zinc-100">
-                {isHackathon ? "Hackathons" : "Jobs"}
-              </h1>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 tabular-nums">
-                {activeCount} active / {typeEntries.length}
-              </span>
-            </div>
-          </div>
+      <div className="shrink-0 px-6 sm:px-10 py-5 border-b border-[var(--ln2)] bg-[var(--sf1)] flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-baseline gap-4">
+          <h1 className="ob-display text-[32px] sm:text-[42px] text-[var(--tx)] leading-none">
+            {isHackathon ? "Hackathons" : "Jobs"}
+          </h1>
+          <span className="ob-mono text-[var(--accent-text)] tabular-nums">
+            {activeCount} Active / {typeEntries.length} Total
+          </span>
         </div>
 
         {/* Filter & View Controls */}

@@ -15,13 +15,16 @@ interface TrackerContextValue {
   statuses: StatusColumn[];
   aiSettings: AISettings;
   loading: boolean;
-  // Modal controls
+  // Modal & drawer controls
   previewOpen: boolean;
   previewData: Partial<ExtractedPayload> | null;
   editingEntry: TrackerEntry | null;
+  inspectingEntryId: string | null;
   openExtractPreview: (data: Partial<ExtractedPayload>) => void;
   openManualModal: (defaultType?: EntryType, startWithText?: boolean) => void;
   openEditModal: (entry: TrackerEntry) => void;
+  openInspectDrawer: (entryId: string) => void;
+  closeInspectDrawer: () => void;
   closeModal: () => void;
   // Data mutations
   refreshAll: () => Promise<void>;
@@ -51,6 +54,15 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewData, setPreviewData] = useState<Partial<ExtractedPayload> | null>(null);
   const [editingEntry, setEditingEntry] = useState<TrackerEntry | null>(null);
+  const [inspectingEntryId, setInspectingEntryId] = useState<string | null>(null);
+
+  const openInspectDrawer = useCallback((entryId: string) => {
+    setInspectingEntryId(entryId);
+  }, []);
+
+  const closeInspectDrawer = useCallback(() => {
+    setInspectingEntryId(null);
+  }, []);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -212,9 +224,12 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
         previewOpen,
         previewData,
         editingEntry,
+        inspectingEntryId,
         openExtractPreview,
         openManualModal,
         openEditModal,
+        openInspectDrawer,
+        closeInspectDrawer,
         closeModal,
         refreshAll,
         refreshStatuses,

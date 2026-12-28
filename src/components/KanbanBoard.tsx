@@ -224,7 +224,7 @@ export function KanbanBoard({
   return (
     <div className="h-full flex flex-col min-h-0 gap-3">
       {/* Pinned Top Stage Summary & Quick-Jump Bar */}
-      <div className="shrink-0 bg-white dark:bg-[#121216] rounded-xl border border-slate-200/85 dark:border-zinc-800/90 px-3 py-2 shadow-2xs">
+      <div className="shrink-0 surface-panel rounded-xl border px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {columns.map((col) => {
             const style = STATUS_COLORS[col.color] ?? STATUS_COLORS.slate;
