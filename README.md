@@ -1,5 +1,21 @@
 # TrackForge — Personal Hackathon & Job Tracker
 
+<p align="center">
+  <a href="docs/media/trackforge-launch-film-30s.mp4">
+    <img src="docs/media/trackforge-social-banner.png" alt="TrackForge — Local-First Hackathon & Job Application Tracker" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"><strong>⬇️ Download Portable Windows App (v1.0.0 · ~39 MB)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="docs/media/trackforge-launch-film-30s.mp4"><strong>🎬 Watch 30s Launch Film</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#installation-guide"><strong>📖 Install Guide</strong></a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE"><strong>⚖️ MIT License</strong></a>
+</p>
+
 A local-first, privacy-respecting **Hackathon & Job Application Tracker** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and Node's built-in **SQLite (`node:sqlite`)**, packaged with a lightweight native Windows WebView2 desktop launcher (`TrackForge.exe`).
 
 All of your applications, deadlines, notes, and optional API keys stay **100% on your own machine** — no cloud account, no subscription, and no telemetry.
