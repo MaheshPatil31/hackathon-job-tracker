@@ -187,6 +187,20 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for lo
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+### Project Roles
+- **Authors / Committers:** Mahesh Patil ([@MaheshPatil31](https://github.com/MaheshPatil31)) and open-source contributors via pull requests.
+- **Reviewers & Approvers:** Mahesh Patil ([@MaheshPatil31](https://github.com/MaheshPatil31)).
+- **Release Pipeline:** Official Windows binaries (`TrackForge.exe`) are built exclusively on GitHub-hosted runners (`windows-latest`) via [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+### Privacy Policy
+TrackForge is a local-first application and does **not** collect, track, or transmit any telemetry, usage analytics, or personal data to the maintainer or any third party. All saved entries, notes, and settings remain exclusively in your local SQLite database (`%APPDATA%\TrackForge\tracker.db`). Outbound network requests occur **only** when you explicitly paste a URL to extract job/hackathon details or configure your own optional Google Gemini / OpenAI API key for AI-assisted extraction.
+
+---
+
 ## License
 
 Released under the [MIT License](LICENSE).
