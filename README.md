@@ -43,6 +43,9 @@ All of your applications, deadlines, notes, and optional API keys stay **100% on
 
 ## Installation Guide
 
+> [!NOTE]
+> **Microsoft Store release coming soon:** TrackForge has been submitted to the **Microsoft Store** (signed directly by Microsoft for 1-click install with zero Windows warnings). Until it goes live, use the portable Windows release below — if Windows 11 shows a **Smart App Control** or **SmartScreen** warning on `TrackForge.exe`, see **[Troubleshooting Windows Smart App Control / SmartScreen](#troubleshooting-windows-smart-app-control--smartscreen)** right below for the 10-second workaround.
+
 ### Option 1: Windows Portable Desktop App (Recommended — Zero Setup)
 
 No Node.js or developer tools required.
@@ -52,22 +55,48 @@ No Node.js or developer tools required.
 2. **Extract the entire ZIP** to a permanent folder on your PC, such as `C:\Apps\TrackForge` or `C:\Users\<YourName>\Apps\TrackForge`.
    > Do **not** run `TrackForge.exe` from inside Windows' ZIP preview window — extract it first so the launcher can find its bundled runtime files.
 3. Open the extracted `TrackForge` folder and double-click **`TrackForge.exe`**.
-   - **Windows SmartScreen notice:** Because this open-source executable is currently unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"* on the first launch. Click **More info** → **Run anyway**.
-   - **Windows 11 Smart App Control notice:** On clean Windows 11 installations with **Smart App Control** turned on, Windows blocks unsigned `.exe` files without a *"Run anyway"* button. **You do not need to disable Smart App Control** — launch TrackForge using the officially digitally signed Node.js runtime bundled inside the ZIP instead:
-     - Double-click **`Start-TrackForge-Browser.cmd`** *(after unblocking the ZIP)*, **OR**
-     - Open PowerShell inside the extracted `TrackForge` folder and run:
-       ```powershell
-       .\runtime\node\node.exe .\launcher\start-standalone.mjs
-       ```
-     This opens TrackForge in a standalone Edge/Chrome desktop app window (with the exact same local SQLite database at `%APPDATA%\TrackForge\tracker.db`).
    - **WebView2 prerequisite (for `TrackForge.exe`):** Pre-installed on Windows 11 and almost all updated Windows 10 machines. If missing, install the [Microsoft Edge WebView2 Runtime (Evergreen)](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 4. **Add Desktop & Start Menu Shortcuts (Optional — 1 click):**
    - Double-click **`Create-Desktop-Shortcut.bat`** inside the extracted `TrackForge` folder, **OR**
    - Right-click the **TrackForge** icon in the Windows system tray → **Shortcuts** → **Create Desktop & Start Menu Shortcuts**.
-   - *Using Smart App Control?* Create a Smart-App-Control-compatible Desktop & Start Menu shortcut (pointing directly to the signed bundled `node.exe`) by running:
-     ```powershell
-     .\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts
-     ```
+
+#### Troubleshooting: Windows Smart App Control / SmartScreen
+
+##### Why am I seeing this warning? Is TrackForge safe?
+- **What it is:** When launching `TrackForge.exe`, Windows may show either:
+  - **Windows Defender SmartScreen:** *"Windows protected your PC"*
+  - **Windows 11 Smart App Control:** *"Smart App Control blocked an app that may be unsafe — We blocked TrackForge.exe because we could not verify its publisher to confirm it was safe to run."*
+- **Why it happens:** This does **not** mean TrackForge is unsafe or contains malware. Windows shows this automatically for **any** newly released open-source `.exe` that is not yet digitally signed with a paid/Microsoft code-signing certificate.
+- **Why it is safe:**
+  - TrackForge is **100% open source** under the [MIT License](LICENSE) — every line of `TrackForge.exe` ([`launcher/TrackForgeLauncher.cs`](launcher/TrackForgeLauncher.cs)) and the app is public and inspectable in this repository.
+  - Every release ZIP is built transparently in public by [GitHub Actions](.github/workflows/release.yml) with verifiable `.sha256` checksums.
+  - The app runs strictly on `127.0.0.1`, stores data only in `%APPDATA%\TrackForge\tracker.db`, requires no administrator privileges, and sends zero telemetry.
+- **Permanent fix coming soon:** TrackForge has already been submitted to the **Microsoft Store** (where Microsoft signs the package directly). Once certified, you'll be able to install TrackForge in 1 click with **zero warnings** on every Windows 10/11 PC.
+
+##### How to run TrackForge right now (without turning off Windows security)
+
+- **If you see Windows SmartScreen (*"Windows protected your PC"*):**
+  1. Click **More info**.
+  2. Click **Run anyway**.
+
+- **If you see Windows 11 Smart App Control (*no "Run anyway" button*):**
+  > **Do NOT disable Smart App Control in Windows Security** — you don't need to! The Node.js runtime bundled inside the TrackForge ZIP (`runtime\node\node.exe`) is **officially digitally signed by the OpenJS Foundation / Microsoft**, so Windows allows it to run natively.
+
+  Use either of these two methods to launch TrackForge in a clean standalone desktop app window (using the exact same local database at `%APPDATA%\TrackForge\tracker.db`):
+
+  1. **Method A — Double-click launcher *(easiest)*:**
+     - Right-click the downloaded `TrackForge-vX.Y.Z-win-x64.zip` → **Properties** → check **Unblock** → **OK**.
+     - Extract the ZIP, open the `TrackForge` folder, and double-click **`Start-TrackForge-Browser.cmd`**.
+  2. **Method B — Direct PowerShell command *(works even if `.cmd` is blocked)*:**
+     - Open the extracted `TrackForge` folder in File Explorer, click the address bar, type `powershell`, and press Enter.
+     - Run:
+       ```powershell
+       .\runtime\node\node.exe .\launcher\start-standalone.mjs
+       ```
+     - *(Optional)* Create a Smart-App-Control-compatible **Desktop & Start Menu shortcut** (pointing directly to the signed `node.exe` with the TrackForge icon) by running once:
+       ```powershell
+       .\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts
+       ```
 
 #### System Tray Controls
 Right-click the **TrackForge** icon in the Windows system tray (near the clock) to:
