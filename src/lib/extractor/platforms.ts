@@ -20,31 +20,86 @@ const DEFAULT_HEADERS: Record<string, string> = {
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
+  "Cache-Control": "no-cache",
+  "Upgrade-Insecure-Requests": "1",
 };
 
-async function fetchWithTimeout(url: string, headers: Record<string, string> = DEFAULT_HEADERS, timeoutMs = 11000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      headers,
-      redirect: "follow",
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
+const RETRYABLE_SCRAPE_STATUSES = new Set([408, 429, 500, 502, 503, 504, 999]);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(
+  url: string,
+  headers: Record<string, string> = DEFAULT_HEADERS,
+  timeoutMs = 14000,
+  maxAttempts = 3
+): Promise<Response> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        headers,
+        redirect: "follow",
+        signal: controller.signal,
+      });
+
+      const isTransientAuthwall =
+        url.toLowerCase().includes("linkedin.com") &&
+        (res.url.toLowerCase().includes("authwall") || res.status === 429 || res.status === 999);
+
+      if (
+        (res.ok && !isTransientAuthwall) ||
+        attempt === maxAttempts ||
+        (!RETRYABLE_SCRAPE_STATUSES.has(res.status) && !isTransientAuthwall)
+      ) {
+        return res;
+      }
+
+      const retryAfterSec = Number(res.headers.get("retry-after"));
+      const delayMs =
+        !Number.isNaN(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(3000, Math.round(retryAfterSec * 1000))
+          : (attempt === 1 ? 700 : 1500) + Math.floor(Math.random() * 250);
+      await sleep(delayMs);
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxAttempts) {
+        throw err;
+      }
+      await sleep((attempt === 1 ? 700 : 1500) + Math.floor(Math.random() * 250));
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
+  throw lastError ?? new Error("Network error");
 }
 
 function htmlToPlainText(html: string): { text: string; bullets: string[] } {
   const $ = cheerio.load(html);
-  $("script, style, noscript, svg, iframe").remove();
+  $("script, style, noscript, svg, iframe, template").remove();
+
+  const fullText = cleanWhitespace($("body").text() || $.text());
+
+  // Remove chrome/navigation/footer noise when meaningful page body remains
+  const $clean = cheerio.load($.html());
+  $clean("nav, footer, [role='navigation'], [aria-hidden='true']").remove();
+  const cleanText = cleanWhitespace($clean("body").text() || $clean.text());
+  const text = cleanText.length >= 200 ? cleanText : fullText;
+
   const bullets: string[] = [];
-  $("li").each((_, el) => {
-    const t = cleanWhitespace($(el).text());
+  const mainBullets = $clean("main li, article li");
+  const bulletNodes = mainBullets.length > 0 ? mainBullets : $clean("li");
+  bulletNodes.each((_, el) => {
+    const t = cleanWhitespace($clean(el).text());
     if (t.length >= 18 && t.length <= 220) bullets.push(t);
   });
-  const text = cleanWhitespace($("body").text() || $.text());
+
   return { text, bullets: extractBulletHighlights(bullets) };
 }
 
@@ -326,6 +381,7 @@ interface JsonLdExtracted {
   eligibility?: string;
   logo_url?: string;
   skills?: string[];
+  extraText?: string;
 }
 
 function parseJsonLd($: cheerio.CheerioAPI): JsonLdExtracted {
@@ -433,6 +489,44 @@ function parseJsonLd($: cheerio.CheerioAPI): JsonLdExtracted {
     out.skills = target.skills.split(/[,;]/).map((s) => cleanWhitespace(s)).filter(Boolean);
   }
 
+  const extraParts: string[] = [];
+  const pushField = (label: string, val: unknown) => {
+    if (typeof val === "string" && val.trim()) {
+      const { text } = htmlToPlainText(val);
+      if (text) extraParts.push(`${label}: ${text}`);
+    } else if (Array.isArray(val)) {
+      const items = val
+        .map((v) => (typeof v === "string" ? cleanWhitespace(v) : ""))
+        .filter(Boolean);
+      if (items.length) extraParts.push(`${label}: ${items.join("; ")}`);
+    } else if (val && typeof val === "object") {
+      const rec = val as Record<string, unknown>;
+      if (typeof rec.monthsOfExperience === "number") {
+        extraParts.push(`${label}: ${rec.monthsOfExperience} months experience`);
+      } else if (typeof rec.name === "string") {
+        extraParts.push(`${label}: ${cleanWhitespace(rec.name)}`);
+      }
+    }
+  };
+
+  pushField("Title", target.title ?? target.name);
+  pushField("Organization", out.organization);
+  pushField("Location", out.location);
+  pushField("Compensation", out.compensation);
+  pushField("Employment Type", out.role_or_theme);
+  pushField("Valid Through", target.validThrough);
+  pushField("Start Date", target.startDate);
+  pushField("End Date", target.endDate);
+  pushField("Qualifications", target.qualifications);
+  pushField("Experience Requirements", target.experienceRequirements);
+  pushField("Responsibilities", target.responsibilities);
+  pushField("Skills", target.skills);
+  pushField("Description", target.description);
+
+  if (extraParts.length > 0) {
+    out.extraText = extraParts.join("\n").slice(0, 6000);
+  }
+
   return out;
 }
 
@@ -470,6 +564,96 @@ function parseNextData($: cheerio.CheerioAPI): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+const NEXT_DATA_SKIP_KEYS = new Set([
+  "buildId",
+  "assetPrefix",
+  "runtimeConfig",
+  "__N_SSG",
+  "__N_SSP",
+  "isFallback",
+  "gssp",
+  "gsp",
+  "scriptLoader",
+  "dehydratedState",
+  "cookies",
+  "headers",
+  "csrfToken",
+  "token",
+  "nonce",
+  "image",
+  "images",
+  "favicon",
+  "icon",
+  "svg",
+  "styles",
+  "className",
+]);
+
+function extractNextDataText(nextData: Record<string, unknown> | null): string {
+  if (!nextData) return "";
+  const props = nextData.props as Record<string, unknown> | undefined;
+  const root = props?.pageProps ?? props ?? nextData;
+
+  const chunks: string[] = [];
+  const seen = new Set<string>();
+  let totalLen = 0;
+  const MAX_LEN = 5500;
+
+  const visit = (node: unknown, keyHint: string, depth: number) => {
+    if (totalLen >= MAX_LEN || depth > 7 || node == null) return;
+
+    if (typeof node === "string") {
+      const trimmed = cleanWhitespace(node);
+      if (
+        trimmed.length < 3 ||
+        trimmed.length > 1500 ||
+        /^https?:\/\//i.test(trimmed) ||
+        /^data:/i.test(trimmed) ||
+        /^[0-9a-f-]{24,}$/i.test(trimmed) ||
+        /^[A-Za-z0-9+/=]{60,}$/.test(trimmed)
+      ) {
+        return;
+      }
+      const lower = trimmed.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      const line = keyHint ? `${keyHint}: ${trimmed}` : trimmed;
+      chunks.push(line);
+      totalLen += line.length + 1;
+      return;
+    }
+
+    if (typeof node === "number" && keyHint && /prize|salary|stipend|team|member|min|max|amount|count/i.test(keyHint)) {
+      const line = `${keyHint}: ${node}`;
+      if (!seen.has(line.toLowerCase())) {
+        seen.add(line.toLowerCase());
+        chunks.push(line);
+        totalLen += line.length + 1;
+      }
+      return;
+    }
+
+    if (Array.isArray(node)) {
+      for (const item of node.slice(0, 40)) {
+        visit(item, keyHint, depth + 1);
+        if (totalLen >= MAX_LEN) break;
+      }
+      return;
+    }
+
+    if (typeof node === "object") {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (NEXT_DATA_SKIP_KEYS.has(k) || k.startsWith("_")) continue;
+        visit(v, k, depth + 1);
+        if (totalLen >= MAX_LEN) break;
+      }
+    }
+  };
+
+  visit(root, "", 0);
+  return chunks.join("\n").slice(0, MAX_LEN);
 }
 
 function stripTitleSuffix(rawTitle: string): { title: string; orgHint: string } {
@@ -570,6 +754,7 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
   const $ = cheerio.load(html);
   const jsonLd = parseJsonLd($);
   const nextData = parseNextData($);
+  const nextDataText = extractNextDataText(nextData);
   const devpost = host.includes("devpost.com") ? parseDevpostDom($) : {};
 
   const ogTitle = cleanWhitespace($('meta[property="og:title"]').attr("content") ?? "");
@@ -584,6 +769,9 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
   const h1Text = cleanWhitespace($("h1").first().text());
 
   const { text: bodyText, bullets } = htmlToPlainText(html);
+  const combinedSourceText = [ogDesc, jsonLd.extraText, nextDataText, bodyText]
+    .filter(Boolean)
+    .join("\n");
 
   const parsedTitleInfo = stripTitleSuffix(ogTitle || pageTitleTag || h1Text || slugFallback.title);
   const bestTitle =
@@ -598,13 +786,13 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
     platformLikelyType: platform.likelyType,
     jsonLdType: jsonLd.ldType,
     title: bestTitle,
-    text: `${ogDesc} ${bodyText}`,
+    text: combinedSourceText,
   });
 
-  const textDates = extractDatesFromText(`${ogDesc}\n${bodyText.slice(0, 12000)}`);
-  const textLoc = extractModeAndLocation(`${ogDesc}\n${bodyText.slice(0, 8000)}`);
-  const textComp = extractCompensationFromText(`${ogDesc}\n${bodyText.slice(0, 12000)}`, classified.type);
-  const teamSize = extractTeamSize(bodyText.slice(0, 10000));
+  const textDates = extractDatesFromText(combinedSourceText.slice(0, 14000));
+  const textLoc = extractModeAndLocation(combinedSourceText.slice(0, 10000));
+  const textComp = extractCompensationFromText(combinedSourceText.slice(0, 14000), classified.type);
+  const teamSize = extractTeamSize(combinedSourceText.slice(0, 12000));
 
   const organization =
     jsonLd.organization ||
@@ -613,7 +801,7 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
     (ogSite && ogSite.toLowerCase() !== platform.name.toLowerCase() ? ogSite : "") ||
     slugFallback.organization;
 
-  const tags = extractTagsFromText(`${bestTitle} ${ogDesc} ${bodyText}`, [
+  const tags = extractTagsFromText(`${bestTitle} ${combinedSourceText}`, [
     ...(jsonLd.skills ?? []),
     ...(devpost.tags ?? []),
   ]);
@@ -627,13 +815,24 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
 
   // Detect thin/JS-rendered shell pages that returned minimal useful text
   let thinWarning = fetchWarning || undefined;
-  if (!thinWarning && bodyText.length < 180 && !jsonLd.title) {
+  if (!thinWarning && bodyText.length < 180 && !jsonLd.title && nextDataText.length < 250) {
     thinWarning =
       "This page appears to load most details via JavaScript or login. If fields are missing, copy-paste the page text below for instant extraction.";
   }
 
+  const structuredPageText = [
+    bestTitle,
+    organization,
+    ogDesc,
+    jsonLd.extraText,
+    nextDataText,
+    bodyText.slice(0, 14000),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
   return {
-    pageText: `${bestTitle}\n${organization}\n${ogDesc}\n${bodyText.slice(0, 14000)}`,
+    pageText: structuredPageText,
     payload: {
       type: classified.type,
       confidence: classified.confidence,

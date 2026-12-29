@@ -112,6 +112,7 @@ function EntryPreviewModalInner({
 
   const [pastedText, setPastedText] = useState("");
   const [extractingText, setExtractingText] = useState(false);
+  const [reextractingUrl, setReextractingUrl] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -155,6 +156,53 @@ function EntryPreviewModalInner({
     setTagInput("");
   };
 
+  const applyExtractedFields = (ex: ExtractedPayload) => {
+    setType(ex.type);
+    if (ex.title) setTitle(ex.title);
+    if (ex.organization) setOrganization(ex.organization);
+    if (ex.platform && ex.platform !== "Pasted Text") setPlatform(ex.platform);
+    if (ex.deadline) setDeadline(ex.deadline);
+    if (ex.event_start) setEventStart(ex.event_start);
+    if (ex.event_end) setEventEnd(ex.event_end);
+    if (ex.location) setLocation(ex.location);
+    if (ex.mode) setMode(ex.mode);
+    if (ex.compensation) setCompensation(ex.compensation);
+    if (ex.role_or_theme) setRoleOrTheme(ex.role_or_theme);
+    if (ex.team_size) setTeamSize(ex.team_size);
+    if (ex.eligibility) setEligibility(ex.eligibility);
+    if (ex.tags?.length) setTags(ex.tags);
+    if (ex.description) setDescription(ex.description);
+    if (ex.requirements?.length) setRequirementsText(ex.requirements.join("\n"));
+    setExtractionSource(ex.extraction_source);
+    setConfidence(ex.confidence);
+    setWarning(ex.warning);
+
+    const validForNew = statuses.filter((s) => s.type === ex.type);
+    if (!validForNew.some((s) => s.name === status)) {
+      setStatus(getDefaultStatusForType(ex.type));
+    }
+  };
+
+  const handleReextractUrl = async () => {
+    if (!url.trim()) return;
+    setError("");
+    setReextractingUrl(true);
+    try {
+      const res = await fetch("/api/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Re-extraction failed");
+      applyExtractedFields(json.extracted as ExtractedPayload);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to re-extract from link");
+    } finally {
+      setReextractingUrl(false);
+    }
+  };
+
   const handleExtractFromPastedText = async () => {
     if (pastedText.trim().length < 20) {
       setError("Paste at least a couple sentences from the job or hackathon page.");
@@ -170,32 +218,8 @@ function EntryPreviewModalInner({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Extraction failed");
-      const ex = json.extracted as ExtractedPayload;
-      setType(ex.type);
-      if (ex.title) setTitle(ex.title);
-      if (ex.organization) setOrganization(ex.organization);
-      if (ex.platform && ex.platform !== "Pasted Text") setPlatform(ex.platform);
-      if (ex.deadline) setDeadline(ex.deadline);
-      if (ex.event_start) setEventStart(ex.event_start);
-      if (ex.event_end) setEventEnd(ex.event_end);
-      if (ex.location) setLocation(ex.location);
-      if (ex.mode) setMode(ex.mode);
-      if (ex.compensation) setCompensation(ex.compensation);
-      if (ex.role_or_theme) setRoleOrTheme(ex.role_or_theme);
-      if (ex.team_size) setTeamSize(ex.team_size);
-      if (ex.eligibility) setEligibility(ex.eligibility);
-      if (ex.tags?.length) setTags(ex.tags);
-      if (ex.description) setDescription(ex.description);
-      if (ex.requirements?.length) setRequirementsText(ex.requirements.join("\n"));
-      setExtractionSource(ex.extraction_source);
-      setConfidence(ex.confidence);
-      setWarning(undefined);
+      applyExtractedFields(json.extracted as ExtractedPayload);
       setActiveTab("essentials");
-
-      const validForNew = statuses.filter((s) => s.type === ex.type);
-      if (!validForNew.some((s) => s.name === status)) {
-        setStatus(getDefaultStatusForType(ex.type));
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to parse pasted text");
     } finally {
@@ -299,14 +323,26 @@ function EntryPreviewModalInner({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="ob-mono text-[var(--tx2)] hover:text-[var(--tx)] px-2 py-1 transition cursor-pointer shrink-0"
-            aria-label="Close modal"
-          >
-            ESC
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {url.trim() && (
+              <button
+                type="button"
+                onClick={handleReextractUrl}
+                disabled={reextractingUrl}
+                className="px-2.5 py-1 border border-[var(--ln2)] bg-[var(--bg)] ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--tx)] transition cursor-pointer disabled:opacity-50"
+              >
+                {reextractingUrl ? "Re-extracting..." : "Re-extract"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="ob-mono text-[var(--tx2)] hover:text-[var(--tx)] px-2 py-1 transition cursor-pointer shrink-0"
+              aria-label="Close modal"
+            >
+              ESC
+            </button>
+          </div>
         </div>
 
         {/* Pinned Tabs */}
@@ -362,15 +398,27 @@ function EntryPreviewModalInner({
             {warning && activeTab !== "paste" && (
               <div className="border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200 flex items-center justify-between gap-4">
                 <p className="leading-snug">{warning}</p>
-                {!isEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("paste")}
-                    className="ob-mono text-amber-300 underline shrink-0 cursor-pointer"
-                  >
-                    Paste Text
-                  </button>
-                )}
+                <div className="flex items-center gap-3 shrink-0">
+                  {url.trim() && (
+                    <button
+                      type="button"
+                      disabled={reextractingUrl}
+                      onClick={handleReextractUrl}
+                      className="ob-mono text-amber-300 underline cursor-pointer disabled:opacity-50"
+                    >
+                      {reextractingUrl ? "Retrying..." : "Re-extract"}
+                    </button>
+                  )}
+                  {!isEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("paste")}
+                      className="ob-mono text-amber-300 underline cursor-pointer"
+                    >
+                      Paste Text
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

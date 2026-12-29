@@ -56,6 +56,10 @@ export function EntryDetailPage({ id }: { id: string }) {
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
   const [reextracting, setReextracting] = useState(false);
+  const [reextractNotice, setReextractNotice] = useState<{
+    kind: "ok" | "warn";
+    text: string;
+  } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -137,14 +141,22 @@ export function EntryDetailPage({ id }: { id: string }) {
   const handleReextract = async () => {
     if (!entry.url) return;
     setReextracting(true);
+    setReextractNotice(null);
     try {
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: entry.url, forceType: entry.type }),
       });
-      if (!res.ok) return;
-      const { extracted } = await res.json();
+      const json = await res.json();
+      if (!res.ok) {
+        setReextractNotice({
+          kind: "warn",
+          text: json.error || "Could not re-extract details from this link.",
+        });
+        return;
+      }
+      const { extracted } = json;
       await patchEntry(entry.id, {
         title: extracted.title || entry.title,
         organization: extracted.organization || entry.organization,
@@ -162,6 +174,23 @@ export function EntryDetailPage({ id }: { id: string }) {
         description: extracted.description || entry.description,
         requirements: extracted.requirements?.length ? extracted.requirements : entry.requirements,
         extraction_source: extracted.extraction_source,
+      });
+      if (extracted.warning) {
+        setReextractNotice({ kind: "warn", text: extracted.warning });
+      } else {
+        setReextractNotice({
+          kind: "ok",
+          text:
+            extracted.extraction_source === "scraper+ai"
+              ? "Re-extracted with Scraper + AI."
+              : "Re-extracted from link.",
+        });
+        setTimeout(() => setReextractNotice(null), 3500);
+      }
+    } catch (err) {
+      setReextractNotice({
+        kind: "warn",
+        text: err instanceof Error ? err.message : "Failed to re-extract details.",
       });
     } finally {
       setReextracting(false);
@@ -271,6 +300,24 @@ export function EntryDetailPage({ id }: { id: string }) {
 
       {/* Scrollable 2-Column Content */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+        {reextractNotice && (
+          <div
+            className={`max-w-6xl mx-auto mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
+              reextractNotice.kind === "warn"
+                ? "border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                : "border-emerald-300 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+            }`}
+          >
+            <span>{reextractNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setReextractNotice(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Main Left Column (8 cols) */}
           <div className="lg:col-span-8 space-y-5">

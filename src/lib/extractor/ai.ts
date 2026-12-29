@@ -53,7 +53,79 @@ ${JSON.stringify({
 })}
 
 Page text:
-${pageText.slice(0, 12000)}`;
+${pageText.slice(0, 16000)}`;
+}
+
+const RETRYABLE_AI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const AI_REQUEST_TIMEOUT_MS = 22000;
+const AI_MAX_ATTEMPTS = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getRetryDelayMs(attempt: number, retryAfterHeader?: string | null): number {
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader);
+    if (!Number.isNaN(seconds) && seconds > 0) {
+      return Math.min(4000, Math.round(seconds * 1000));
+    }
+  }
+  const base = attempt === 1 ? 650 : 1600;
+  const jitter = Math.floor(Math.random() * 250);
+  return base + jitter;
+}
+
+async function fetchAiWithRetry(
+  url: string,
+  init: RequestInit,
+  providerLabel: string
+): Promise<Response> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      if (res.ok) {
+        return res;
+      }
+
+      const retryable = RETRYABLE_AI_STATUSES.has(res.status);
+      const retryAfter = res.headers.get("retry-after");
+      lastError = new Error(`${providerLabel} API returned ${res.status}`);
+
+      if (!retryable || attempt === AI_MAX_ATTEMPTS) {
+        throw lastError;
+      }
+
+      await sleep(getRetryDelayMs(attempt, retryAfter));
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === "AbortError";
+      const errObj = isAbort
+        ? new Error(`${providerLabel} API timed out`)
+        : err instanceof Error
+          ? err
+          : new Error(`${providerLabel} request failed`);
+      lastError = errObj;
+
+      // Non-retryable HTTP errors already threw above with matching message
+      const isNonRetryableHttp =
+        errObj.message.startsWith(`${providerLabel} API returned `) &&
+        !RETRYABLE_AI_STATUSES.has(Number(errObj.message.split(" ").pop()));
+
+      if (isNonRetryableHttp || attempt === AI_MAX_ATTEMPTS) {
+        throw errObj;
+      }
+
+      await sleep(getRetryDelayMs(attempt));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  throw lastError ?? new Error(`${providerLabel} request failed`);
 }
 
 function parseJsonResponse(raw: string): AIEnrichmentShape | null {
@@ -62,14 +134,25 @@ function parseJsonResponse(raw: string): AIEnrichmentShape | null {
     .replace(/^```(?:json)?/i, "")
     .replace(/```$/i, "")
     .trim();
+
+  const normalizeParsed = (value: unknown): AIEnrichmentShape | null => {
+    if (Array.isArray(value)) {
+      const first = value[0];
+      return first && typeof first === "object" && !Array.isArray(first)
+        ? (first as AIEnrichmentShape)
+        : null;
+    }
+    return value && typeof value === "object" ? (value as AIEnrichmentShape) : null;
+  };
+
   try {
-    return JSON.parse(cleaned) as AIEnrichmentShape;
+    return normalizeParsed(JSON.parse(cleaned));
   } catch {
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
     if (start >= 0 && end > start) {
       try {
-        return JSON.parse(cleaned.slice(start, end + 1)) as AIEnrichmentShape;
+        return normalizeParsed(JSON.parse(cleaned.slice(start, end + 1)));
       } catch {
         return null;
       }
@@ -80,49 +163,59 @@ function parseJsonResponse(raw: string): AIEnrichmentShape | null {
 
 async function callGemini(apiKey: string, model: string, prompt: string): Promise<string> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Gemini API returned ${res.status}`);
-  }
+  const res = await fetchAiWithRetry(
+    endpoint,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
+      }),
+    },
+    "Gemini"
+  );
   const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
   };
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const answerText = parts
+    .filter((p) => !p.thought && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("")
+    .trim();
+  return answerText || (parts[0]?.text ?? "");
 }
 
 async function callOpenAI(apiKey: string, model: string, prompt: string): Promise<string> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
+  const res = await fetchAiWithRetry(
+    "https://api.openai.com/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: "You extract structured hackathon and job posting metadata into strict JSON.",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
     },
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content: "You extract structured hackathon and job posting metadata into strict JSON.",
-        },
-        { role: "user", content: prompt },
-      ],
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`OpenAI API returned ${res.status}`);
-  }
+    "OpenAI"
+  );
   const data = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
@@ -140,13 +233,23 @@ export async function enrichWithAI(
 
   try {
     const prompt = buildPrompt(pageText, partial);
-    const raw =
-      settings.provider === "gemini"
-        ? await callGemini(settings.apiKey, settings.model || "gemini-2.5-flash", prompt)
-        : await callOpenAI(settings.apiKey, settings.model || "gpt-4o-mini", prompt);
+    let ai: AIEnrichmentShape | null = null;
 
-    const ai = parseJsonResponse(raw);
-    if (!ai) return partial;
+    for (let parseAttempt = 1; parseAttempt <= 2; parseAttempt++) {
+      const raw =
+        settings.provider === "gemini"
+          ? await callGemini(settings.apiKey, settings.model || "gemini-2.5-flash", prompt)
+          : await callOpenAI(settings.apiKey, settings.model || "gpt-4o-mini", prompt);
+      ai = parseJsonResponse(raw);
+      if (ai) break;
+      if (parseAttempt < 2) {
+        await sleep(400);
+      }
+    }
+
+    if (!ai) {
+      throw new Error("AI returned an unreadable response");
+    }
 
     const mergedTags = Array.from(
       new Set([
@@ -181,12 +284,15 @@ export async function enrichWithAI(
       extraction_source: partial.extraction_source === "text" ? "text+ai" : "scraper+ai",
     };
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : "AI enrichment failed";
     console.warn("AI enrichment fallback to scraper:", err);
+    const aiWarning = `AI enrichment was temporarily unavailable (${errMsg}), so only scraped fields were filled. Click Re-extract to try again.`;
     return {
       ...partial,
+      warning: partial.warning ? `${partial.warning} ${aiWarning}` : aiWarning,
       raw_metadata: {
         ...partial.raw_metadata,
-        ai_error: err instanceof Error ? err.message : "AI enrichment failed",
+        ai_error: errMsg,
       },
     };
   }
