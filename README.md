@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="docs/media/trackforge-launch-film-30s.mp4">
-    <img src="docs/media/trackforge-social-banner.png" alt="TrackForge — Local-First Hackathon & Job Application Tracker" width="100%" />
+    <img src="docs/media/trackforge-obsidian-banner.png" alt="TrackForge — Local-First Hackathon & Job Application Tracker" width="100%" />
   </a>
 </p>
 
