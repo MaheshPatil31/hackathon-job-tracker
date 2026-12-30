@@ -7,7 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"><strong>⬇️ Download Portable Windows App (v1.0.0 · ~39 MB)</strong></a>
+  <a href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS"><strong>🪟 Get it from Microsoft Store (Recommended)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"><strong>⬇️ Download Portable Windows ZIP</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/media/trackforge-launch-film-30s.mp4"><strong>🎬 Watch 30s Launch Film</strong></a>
   &nbsp;·&nbsp;
@@ -43,12 +45,20 @@ All of your applications, deadlines, notes, and optional API keys stay **100% on
 
 ## Installation Guide
 
-> [!NOTE]
-> **Microsoft Store release coming soon:** TrackForge has been submitted to the **Microsoft Store** (signed directly by Microsoft for 1-click install with zero Windows warnings). Until it goes live, use the portable Windows release below — if Windows 11 shows a **Smart App Control** or **SmartScreen** warning on `TrackForge.exe`, see **[Troubleshooting Windows Smart App Control / SmartScreen](#troubleshooting-windows-smart-app-control--smartscreen)** right below for the 10-second workaround.
+### Option 1: Microsoft Store (Recommended — 1-Click Install, Zero Warnings)
 
-### Option 1: Windows Portable Desktop App (Recommended — Zero Setup)
+TrackForge is officially live on the **Microsoft Store**, signed directly by Microsoft so it installs cleanly with **no SmartScreen or Smart App Control warnings** and updates automatically.
 
-No Node.js or developer tools required.
+- **[Install TrackForge from the Microsoft Store](https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS)**
+- **Size note:** The Store shows the **unpacked installed size (~111 MB)** rather than the **~40 MB compressed download** (it bundles Node.js 24 so zero extra setup is needed).
+- **Updates note:** Because Microsoft Store updates go through certification, they can occasionally arrive slower than GitHub Releases. If you hit an issue or want the latest update right away, download directly from **[GitHub Releases](https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest)** anytime.
+- **Database location:** Stored locally at `%APPDATA%\TrackForge\tracker.db` — identical to the portable build, so switching between the Store and GitHub builds preserves all your entries and settings.
+
+---
+
+### Option 2: Windows Portable Desktop App (No Store Required)
+
+No Node.js or developer tools required. *(If Windows 11 shows a **Smart App Control** or **SmartScreen** warning on the unsigned portable `TrackForge.exe`, install from the **[Microsoft Store](https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS)** instead, or see **[Troubleshooting Windows Smart App Control / SmartScreen](#troubleshooting-windows-smart-app-control--smartscreen)** below.)*
 
 1. Go to the **[Releases page](https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest)** and download **`TrackForge-vX.Y.Z-win-x64.zip`**.
    - *(Tip on Windows 11: right-click the downloaded ZIP → **Properties** → check **Unblock** → **OK** before extracting.)*
@@ -71,7 +81,7 @@ No Node.js or developer tools required.
   - TrackForge is **100% open source** under the [MIT License](LICENSE) — every line of `TrackForge.exe` ([`launcher/TrackForgeLauncher.cs`](launcher/TrackForgeLauncher.cs)) and the app is public and inspectable in this repository.
   - Every release ZIP is built transparently in public by [GitHub Actions](.github/workflows/release.yml) with verifiable `.sha256` checksums.
   - The app runs strictly on `127.0.0.1`, stores data only in `%APPDATA%\TrackForge\tracker.db`, requires no administrator privileges, and sends zero telemetry.
-- **Permanent fix coming soon:** TrackForge has already been submitted to the **Microsoft Store** (where Microsoft signs the package directly). Once certified, you'll be able to install TrackForge in 1 click with **zero warnings** on every Windows 10/11 PC.
+- **Recommended fix (zero warnings):** Install TrackForge directly from the **[Microsoft Store](https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS)**, where Microsoft signs the package directly so it runs cleanly on every Windows 10/11 PC with no warnings and automatic updates.
 
 ##### How to run TrackForge right now (without turning off Windows security)
 
@@ -109,7 +119,7 @@ Right-click the **TrackForge** icon in the Windows system tray (near the clock) 
 
 ---
 
-### Option 2: Run from Source (Windows, macOS & Linux)
+### Option 3: Run from Source (Windows, macOS & Linux)
 
 **Prerequisites:** [Node.js 24+](https://nodejs.org/) recommended (Node.js `22.5+` minimum for built-in `node:sqlite`).
 
@@ -193,6 +203,12 @@ TrackForge stores everything locally in well-known locations so you can back up,
 ---
 
 ## Uninstallation Guide
+
+### Windows (Microsoft Store)
+
+1. Quit TrackForge from the Windows system tray (**Quit TrackForge**).
+2. Open **Settings → Apps → Installed apps** (or right-click **TrackForge** in the Start Menu) and click **Uninstall**.
+3. *(Optional — Permanent)* Delete `%APPDATA%\TrackForge` and `%LOCALAPPDATA%\TrackForge` to remove your saved database (`tracker.db`), logs, and WebView2 cache.
 
 ### Windows (Portable App)
 

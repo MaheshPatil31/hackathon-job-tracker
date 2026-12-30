@@ -75,16 +75,20 @@ jobs:
           $sha = "dist/TrackForge-v$ver-win-x64.zip.sha256"
 
           $notes = @"
-          ## TrackForge $tag (Portable Windows x64)
+          ## TrackForge $tag (Windows x64)
+
+          > **Recommended:** Install TrackForge from the **[Microsoft Store](https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS)** for a Microsoft-signed 1-click install with zero SmartScreen/Smart App Control warnings and automatic updates.
+          >
+          > *Note:* The Store shows the unpacked installed size (~111 MB) instead of the ~40 MB download, and Store updates can sometimes lag behind GitHub Releases due to certification. If you're facing an issue or want the newest version immediately, grab the portable ZIP below — both use the same `%APPDATA%\TrackForge\tracker.db` database.
 
           **Zero-setup portable desktop app** - bundles Node.js 24, the Next.js standalone server, and the native WebView2 launcher. No Node.js installation required.
 
-          ### Quick Install
+          ### Portable Quick Install
           1. Download **$($zip.Split('/')[-1])** below. *(Tip on Windows 11: right-click the ZIP -> **Properties** -> check **Unblock** -> **OK** before extracting.)*
           2. Extract the entire ZIP to a permanent folder (e.g. ``C:\Apps\TrackForge``).
           3. Double-click **``TrackForge.exe``** to launch.
              - **Windows SmartScreen:** Click **More info** -> **Run anyway**.
-             - **Windows 11 Smart App Control blocked ``TrackForge.exe``?** *(No "Run anyway" button - happens on fresh Windows 11 installs because this open-source ``.exe`` is not yet code-signed.)* You do **not** need to disable Smart App Control - run **``Start-TrackForge-Browser.cmd``** instead, or run the bundled signed Node.js launcher directly in PowerShell inside the extracted folder:
+             - **Windows 11 Smart App Control blocked ``TrackForge.exe``?** Install from the **[Microsoft Store](https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS)** instead (Microsoft-signed, zero warnings), or run **``Start-TrackForge-Browser.cmd``** / the bundled signed Node.js launcher directly in PowerShell inside the extracted folder without disabling Smart App Control:
                ``````powershell
                .\runtime\node\node.exe .\launcher\start-standalone.mjs
                ``````
@@ -92,7 +96,7 @@ jobs:
           4. *(Optional)* Double-click **``Create-Desktop-Shortcut.bat``** (or right-click the system tray icon -> **Shortcuts**) to add Desktop and Start Menu shortcuts. *(For Smart App Control users, run ``.\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts`` instead.)*
 
           ### Data & Uninstall
-          - Your private SQLite database is stored locally at ``%APPDATA%\TrackForge\tracker.db`` (unaffected when upgrading).
+          - Your private SQLite database is stored locally at ``%APPDATA%\TrackForge\tracker.db`` (shared between the Microsoft Store and portable builds, and unaffected when upgrading).
           - See the [README](https://github.com/${{ github.repository }}#readme) for full install, data location, and uninstallation instructions.
           "@
 

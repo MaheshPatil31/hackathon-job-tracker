@@ -146,6 +146,9 @@ TrackForge v$Version (Portable Windows Edition)
      shortcuts (or right-click the TrackForge system tray icon -> Shortcuts).
 
    Note on Windows SmartScreen & Windows 11 Smart App Control:
+   - Easiest fix (zero warnings + automatic updates): Install TrackForge from
+     the Microsoft Store (signed directly by Microsoft):
+     https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS
    - SmartScreen ("Windows protected your PC"):
      Click "More info" -> "Run anyway".
    - Windows 11 Smart App Control ("Smart App Control blocked an app that may be unsafe"):
