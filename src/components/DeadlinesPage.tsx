@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 import type { TrackerEntry } from "@/lib/types";
 import { countdownBadgeClass, getCountdown, STATUS_COLORS } from "@/lib/ui-utils";
 import { useTracker } from "./TrackerProvider";
@@ -340,7 +341,7 @@ export function DeadlinesPage() {
                         return (
                           <div
                             key={entry.id}
-                            className="ob-row px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                            className="ob-row px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                           >
                             <button
                               type="button"
@@ -371,22 +372,23 @@ export function DeadlinesPage() {
                               </div>
                             </button>
 
-                            <div className="flex items-center gap-3 shrink-0">
+                            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:w-auto sm:grid-cols-[8.5rem_10rem_7.5rem] lg:shrink-0">
                               <span
-                                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 border text-[11.5px] font-bold uppercase tracking-[0.04em] ${statusStyle.badge}`}
+                                title={entry.status}
+                                className={`hidden sm:inline-flex h-9 min-w-0 items-center justify-center overflow-hidden text-ellipsis whitespace-nowrap border px-2.5 text-[11.5px] font-bold uppercase tracking-[0.04em] ${statusStyle.badge}`}
                               >
                                 {entry.status}
                               </span>
 
-                              <div className="text-right">
+                              <div className="flex min-w-0 flex-col items-center gap-1">
                                 <span
-                                  className={`inline-block px-2.5 py-1 border text-[11.5px] font-bold ${countdownBadgeClass(
+                                  className={`inline-flex h-9 w-full items-center justify-center whitespace-nowrap border px-2 text-[11.5px] font-bold ${countdownBadgeClass(
                                     countdown.urgency
                                   )}`}
                                 >
                                   {countdown.label}
                                 </span>
-                                <div className="ob-mono text-[10.5px] text-[var(--tx3)] mt-1">
+                                <div className="ob-mono text-[10.5px] text-[var(--tx3)] text-center">
                                   {countdown.formattedDate}
                                 </div>
                               </div>
@@ -396,9 +398,11 @@ export function DeadlinesPage() {
                                   href={entry.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--accent-text)] px-2 py-1 transition"
+                                  aria-label={`Open link for ${entry.title} in a new tab`}
+                                  className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap border border-[var(--ln2)] bg-[var(--sf2)] px-2 ob-mono text-[11px] text-[var(--tx)] transition hover:border-[var(--accent)] hover:text-[var(--accent-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-3"
                                 >
-                                  Link
+                                  Open link
+                                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                 </a>
                               )}
                             </div>
