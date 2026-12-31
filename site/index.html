@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="en" data-theme="violet">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TrackForge — Local-First Hackathon &amp; Job Tracker for Windows</title>
+  <meta
+    name="description"
+    content="Open-source, local-first hackathon and job application tracker for Windows. Automatic URL extraction, SQLite privacy, and native WebView2 desktop app."
+  />
+  <meta property="og:title" content="TrackForge — Local-First Hackathon &amp; Job Tracker" />
+  <meta
+    property="og:description"
+    content="Track hackathons and job applications locally on Windows with SQLite privacy, hybrid URL extraction, and MIT-licensed open source code."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./assets/trackforge-obsidian-banner.png" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+  />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("trackforge-obsidian-mode") || "violet";
+        if (saved !== "violet" && saved !== "obsidian" && saved !== "paper") saved = "violet";
+        document.documentElement.setAttribute("data-theme", saved);
+        document.documentElement.style.colorScheme = saved === "paper" ? "light" : "dark";
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <header class="site-header">
+    <div class="ob-cap" role="navigation" aria-label="Primary navigation">
+      <a href="#top" class="brand" aria-label="TrackForge home">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <polygon class="brand-mark-bg" points="7,1 31,1 31,25 25,31 1,31 1,7" stroke-width="2" />
+          <path class="brand-mark-bolt" d="M17.5 6.5L10 17.5h5.5L14.5 25.5 22 14.5h-5.5l1-8Z" />
+        </svg>
+        <span class="brand-wordmark">TrackForge</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#download" class="nav-link">Download</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#open-source" class="nav-link">Open Source</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="theme-switcher" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-theme-option="violet" aria-pressed="true">
+            <span class="theme-swatch theme-swatch--violet" aria-hidden="true"></span>
+            <span>Violet</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-option="obsidian" aria-pressed="false">
+            <span class="theme-swatch theme-swatch--obsidian" aria-hidden="true"></span>
+            <span>Obsidian</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-option="paper" aria-pressed="false">
+            <span class="theme-swatch theme-swatch--paper" aria-hidden="true"></span>
+            <span>Paper</span>
+          </button>
+        </div>
+
+        <a
+          href="https://github.com/MaheshPatil31/hackathon-job-tracker"
+          class="nav-github"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="TrackForge on GitHub"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65S8.93 17.38 9 18v4" />
+            <path d="M9 18c-4.51 2-5-2-7-2" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          id="mobile-menu-btn"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Open navigation menu"
+        >
+          <svg id="menu-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+          <svg id="menu-icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" hidden>
+            <line x1="6" y1="6" x2="18" y2="18" />
+            <line x1="6" y1="18" x2="18" y2="6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav" class="mobile-nav" hidden>
+      <div class="mobile-nav-links">
+        <a href="#download" class="mobile-nav-link">Download</a>
+        <a href="#features" class="mobile-nav-link">Features</a>
+        <a href="#open-source" class="mobile-nav-link">Open Source</a>
+        <a href="#compare" class="mobile-nav-link">Compare Options</a>
+        <a href="#faq" class="mobile-nav-link">FAQ</a>
+        <a
+          href="https://github.com/MaheshPatil31/hackathon-job-tracker"
+          class="mobile-nav-link"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>GitHub Repository</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7" />
+            <path d="M8 7h9v9" />
+          </svg>
+        </a>
+      </div>
+
+      <div class="mobile-nav-controls">
+        <span class="ob-mono mobile-nav-label">Theme</span>
+        <div class="mobile-theme-switcher" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-theme-option="violet" aria-pressed="true">
+            <span class="theme-swatch theme-swatch--violet" aria-hidden="true"></span>
+            <span>Violet</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-option="obsidian" aria-pressed="false">
+            <span class="theme-swatch theme-swatch--obsidian" aria-hidden="true"></span>
+            <span>Obsidian</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-option="paper" aria-pressed="false">
+            <span class="theme-swatch theme-swatch--paper" aria-hidden="true"></span>
+            <span>Paper</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- =========================================================
+         HERO & DOWNLOAD
+         ========================================================= -->
+    <section id="top" class="hero">
+      <div class="container" id="download">
+        <div class="hero-top">
+          <div>
+            <div class="hero-eyebrow ob-mono">
+              <span class="eyebrow-bar" aria-hidden="true"></span>
+              <span>Windows 10/11 &middot; Local-First SQLite &middot; MIT License</span>
+            </div>
+            <h1 class="ob-display hero-title">
+              Track every<br />
+              <span class="ob-mark">offer</span> &amp; build.
+            </h1>
+          </div>
+
+          <div class="hero-side">
+            <p class="hero-lead">
+              Local-first Hackathon &amp; Job Application Tracker for Windows. Private SQLite storage, hybrid URL extraction, and zero cloud accounts.
+            </p>
+            <div class="hero-ctas">
+              <a
+                href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS"
+                class="ob-btn"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                  <path d="M3 6h18" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
+                <span>Get it from Microsoft Store</span>
+              </a>
+
+              <a
+                id="portable-download-btn"
+                data-portable-link
+                href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"
+                class="ob-btn ob-btn-ghost"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Download Portable Windows ZIP</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-meta-strip">
+          <div class="store-note">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span><strong>Recommended:</strong> Microsoft Store &middot; 1-click install &middot; zero SmartScreen warnings</span>
+          </div>
+
+          <div class="release-meta tabular" id="release-meta" aria-live="polite">
+            <span class="release-badge" id="release-version">Latest Release</span>
+            <span id="release-size" hidden></span>
+            <span id="release-date" hidden></span>
+            <a
+              id="release-sha256"
+              class="release-link"
+              href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              hidden
+            >SHA-256</a>
+            <a
+              id="release-fallback"
+              class="release-link"
+              href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >GitHub Releases</a>
+          </div>
+        </div>
+
+        <div class="showcase-frame">
+          <div class="showcase-bar">
+            <div class="showcase-chrome ob-mono">
+              <span class="showcase-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
+              <span>TrackForge &mdash; Windows Desktop App</span>
+            </div>
+
+            <div class="media-toggle" role="group" aria-label="Showcase media">
+              <button type="button" class="media-toggle-btn" id="show-banner-btn" aria-pressed="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21" />
+                </svg>
+                <span>Preview Banner</span>
+              </button>
+              <button type="button" class="media-toggle-btn" id="show-video-btn" aria-pressed="false">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <span>30s Launch Film</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="showcase-stage">
+            <div id="banner-panel">
+              <img
+                src="./assets/trackforge-obsidian-banner.png"
+                alt="TrackForge desktop app displaying the Obsidian overview, URL auto-extractor, and Jobs pipeline"
+                width="1920"
+                height="960"
+                class="showcase-image"
+                fetchpriority="high"
+              />
+              <button type="button" id="play-overlay-btn" class="showcase-play-overlay" aria-label="Play 30 second launch film">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <span>Watch 30s Launch Film</span>
+              </button>
+            </div>
+
+            <video
+              id="launch-film"
+              class="showcase-video"
+              controls
+              preload="none"
+              poster="./assets/trackforge-obsidian-banner.png"
+              playsinline
+              hidden
+            >
+              <source src="./assets/trackforge-launch-film-30s.mp4" type="video/mp4" />
+              Your browser does not support embedded video playback.
+            </video>
+          </div>
+        </div>
+      </div>
+
+      <div class="marquee" aria-label="Supported platforms and formats">
+        <div class="ob-marquee-track">
+          <div class="marquee-item"><span>Devpost</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Devfolio</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Unstop</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Greenhouse</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Lever</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Ashby</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>JSON-LD</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>OpenGraph</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item"><span>Local SQLite</span><span class="marquee-sep" aria-hidden="true"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Devpost</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Devfolio</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Unstop</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Greenhouse</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Lever</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Ashby</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>JSON-LD</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>OpenGraph</span><span class="marquee-sep"></span></div>
+          <div class="marquee-item marquee-duplicate" aria-hidden="true"><span>Local SQLite</span><span class="marquee-sep"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         WHY TRACKFORGE / CORE FEATURES
+         ========================================================= -->
+    <section id="features" class="page-section">
+      <div class="container">
+        <div class="ob-sheet">
+          <div class="section-header">
+            <div>
+              <span class="ob-mono section-kicker">Core Features</span>
+              <h2 class="ob-display section-title">Built for deadlines &amp; pipelines.</h2>
+            </div>
+            <p class="section-lead">
+              Paste a link once, verify the extracted fields before saving, and manage every hackathon submission and job stage from one fast local desktop workspace.
+            </p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="ob-slab">
+              <div class="slab-head">
+                <span class="slab-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                </span>
+                <span class="ob-mono slab-index tabular">01</span>
+              </div>
+              <h3 class="ob-condensed slab-title">Hybrid URL &amp; Text Extraction</h3>
+              <p class="slab-copy">
+                Dedicated parsers for Greenhouse, Lever, Ashby, Devpost, Devfolio, and Unstop — backed by JSON-LD, OpenGraph, and text heuristics, plus a pasted-text fallback for login-walled pages.
+              </p>
+              <div class="slab-tags">
+                <span class="tag">Greenhouse</span>
+                <span class="tag">Lever</span>
+                <span class="tag">Ashby</span>
+                <span class="tag">Devpost</span>
+                <span class="tag">Devfolio</span>
+                <span class="tag">Unstop</span>
+              </div>
+            </article>
+
+            <article class="ob-slab">
+              <div class="slab-head">
+                <span class="slab-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7.5" cy="15.5" r="5.5" />
+                    <path d="m21 2-9.6 9.6" />
+                    <path d="m15.5 7.5 3 3L22 7l-3-3" />
+                  </svg>
+                </span>
+                <span class="ob-mono slab-index tabular">02</span>
+              </div>
+              <h3 class="ob-condensed slab-title">Optional Local AI Enrichment</h3>
+              <p class="slab-copy">
+                Works out of the box with zero API keys. For custom career portals or messy text, bring your own Google Gemini or OpenAI API key — stored strictly in your local SQLite database or <code class="code-chip">.env.local</code>.
+              </p>
+              <div class="slab-tags">
+                <span class="tag">BYO Key</span>
+                <span class="tag">gemini-2.5-flash</span>
+                <span class="tag">OpenAI</span>
+              </div>
+            </article>
+
+            <article class="ob-slab">
+              <div class="slab-head">
+                <span class="slab-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="6" height="18" rx="1" />
+                    <rect x="10" y="3" width="5" height="12" rx="1" />
+                    <rect x="16" y="3" width="5" height="15" rx="1" />
+                  </svg>
+                </span>
+                <span class="ob-mono slab-index tabular">03</span>
+              </div>
+              <h3 class="ob-condensed slab-title">Dashboard, Deadlines, Table &amp; Kanban</h3>
+              <p class="slab-copy">
+                Track upcoming assessments and submission countdowns with urgency badges, filter and sort in the Table view, drag cards across custom Hackathon and Job Kanban pipelines, and export CSV or JSON anytime.
+              </p>
+              <div class="slab-tags">
+                <span class="tag">Countdowns</span>
+                <span class="tag">Kanban</span>
+                <span class="tag">Table</span>
+                <span class="tag">CSV / JSON</span>
+              </div>
+            </article>
+
+            <article class="ob-slab">
+              <div class="slab-head">
+                <span class="slab-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                  </svg>
+                </span>
+                <span class="ob-mono slab-index tabular">04</span>
+              </div>
+              <h3 class="ob-condensed slab-title">Native Windows WebView2 App</h3>
+              <p class="slab-copy">
+                Lightweight C# WebView2 desktop window with a bundled Node.js 24 runtime — no developer tools required. Includes system tray controls, single-instance protection, and optional Desktop and Start Menu shortcuts.
+              </p>
+              <div class="slab-tags">
+                <span class="tag">WebView2</span>
+                <span class="tag">Node.js 24 Bundled</span>
+                <span class="tag">System Tray</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         OPEN SOURCE & PRIVACY TRANSPARENCY
+         ========================================================= -->
+    <section id="open-source" class="page-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="ob-mono section-kicker">Open Source &amp; Privacy</span>
+            <h2 class="ob-display section-title">100% open source.<br />MIT licensed.</h2>
+          </div>
+          <p class="section-lead">
+            Every line of the web app, extraction engine, Windows launcher, and release pipeline is public and inspectable. Your applications never leave your PC unless you explicitly extract a URL or supply your own AI key.
+          </p>
+        </div>
+
+        <div class="oss-layout">
+          <div class="spec-list">
+            <div class="spec-row">
+              <span class="ob-mono spec-key">License</span>
+              <div class="spec-value">
+                <strong>MIT License</strong>
+                <p>Free to use, audit, modify, and self-host with zero subscription or paywall.</p>
+              </div>
+            </div>
+
+            <div class="spec-row">
+              <span class="ob-mono spec-key">Local Database</span>
+              <div class="spec-value">
+                <div class="inline-code-wrap">
+                  <code class="code-chip">%APPDATA%\TrackForge\tracker.db</code>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy="%APPDATA%\TrackForge\tracker.db"
+                    aria-label="Copy database path"
+                  >Copy</button>
+                </div>
+                <p>Stored on your machine in SQLite via Node&rsquo;s built-in <code class="code-chip">node:sqlite</code> module. Override with <code class="code-chip">TRACKFORGE_DATA_DIR</code> if desired.</p>
+              </div>
+            </div>
+
+            <div class="spec-row">
+              <span class="ob-mono spec-key">Network Binding</span>
+              <div class="spec-value">
+                <code class="code-chip">127.0.0.1</code> loopback only
+                <p>No cloud account, no remote sync server, and zero telemetry or analytics sent anywhere.</p>
+              </div>
+            </div>
+
+            <div class="spec-row">
+              <span class="ob-mono spec-key">Permissions</span>
+              <div class="spec-value">
+                <strong>No admin rights required</strong>
+                <p>Runs under your standard Windows user account and creates zero Windows Registry entries.</p>
+              </div>
+            </div>
+
+            <div class="spec-row">
+              <span class="ob-mono spec-key">Public Builds</span>
+              <div class="spec-value">
+                <strong>GitHub Actions + SHA-256 checksums</strong>
+                <p>Every portable ZIP is compiled transparently by <code class="code-chip">.github/workflows/release.yml</code> with a matching <code class="code-chip">.sha256</code> file published beside the download.</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="audit-panel" aria-label="Source code and transparency links">
+            <h3 class="ob-mono audit-panel-title">Inspect &amp; Verify</h3>
+            <div class="audit-links">
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">Source Code</span>
+                  <span class="audit-link-path">MaheshPatil31/hackathon-job-tracker</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/LICENSE" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">MIT License</span>
+                  <span class="audit-link-path">LICENSE</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/launcher/TrackForgeLauncher.cs" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">Native Windows Launcher Source</span>
+                  <span class="audit-link-path">launcher/TrackForgeLauncher.cs</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/.github/workflows/release.yml" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">Release Build Workflow</span>
+                  <span class="audit-link-path">.github/workflows/release.yml</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">GitHub Releases &amp; Checksums</span>
+                  <span class="audit-link-path">/releases</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+
+              <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/CONTRIBUTING.md" class="audit-link" target="_blank" rel="noopener noreferrer">
+                <div class="audit-link-main">
+                  <span class="audit-link-label">Contributing Guide</span>
+                  <span class="audit-link-path">CONTRIBUTING.md</span>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+              </a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DOWNLOAD OPTIONS COMPARISON
+         ========================================================= -->
+    <section id="compare" class="page-section">
+      <div class="container">
+        <div class="ob-sheet">
+          <div class="section-header">
+            <div>
+              <span class="ob-mono section-kicker">Choose Your Build</span>
+              <h2 class="ob-display section-title">Store vs. Portable ZIP.</h2>
+            </div>
+            <p class="section-lead">
+              Both builds ship the exact same app and bundled Node.js 24 runtime. Pick the Microsoft Store for zero-warning convenience, or the portable ZIP for immediate updates and full folder control.
+            </p>
+          </div>
+
+          <div class="compare-grid">
+            <article class="compare-card compare-card--recommended">
+              <div class="compare-top">
+                <span class="ob-mono" style="color: var(--tx3);">Option 01</span>
+                <span class="compare-badge">Recommended</span>
+              </div>
+              <h3 class="ob-condensed compare-title">Microsoft Store</h3>
+              <p class="compare-subtitle">1-click install signed directly by Microsoft with automatic updates.</p>
+
+              <ul class="compare-rows">
+                <li>
+                  <span class="compare-row-key">Size</span>
+                  <span class="compare-row-val tabular">~40 MB download / ~111 MB unpacked</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Publisher Trust</span>
+                  <span class="compare-row-val">Microsoft-signed &middot; zero warnings</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Updates</span>
+                  <span class="compare-row-val">Automatic via Store certification</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Database Path</span>
+                  <span class="compare-row-val"><code class="code-chip">%APPDATA%\TrackForge\tracker.db</code></span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Best For</span>
+                  <span class="compare-row-val">Most Windows 10 &amp; 11 users</span>
+                </li>
+              </ul>
+
+              <a
+                href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS"
+                class="ob-btn"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Get it from Microsoft Store</a>
+            </article>
+
+            <article class="compare-card">
+              <div class="compare-top">
+                <span class="ob-mono" style="color: var(--tx3);">Option 02</span>
+                <span class="compare-badge compare-badge--muted" id="compare-portable-badge">GitHub Releases</span>
+              </div>
+              <h3 class="ob-condensed compare-title">Portable Windows ZIP</h3>
+              <p class="compare-subtitle">Self-contained folder built by GitHub Actions — no Store account needed.</p>
+
+              <ul class="compare-rows">
+                <li>
+                  <span class="compare-row-key">Version</span>
+                  <span class="compare-row-val tabular" id="compare-portable-version">Always latest release</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Integrity</span>
+                  <span class="compare-row-val">Publicly built &middot; .sha256 checksum</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Warnings</span>
+                  <span class="compare-row-val">Unsigned .exe (SmartScreen workaround below)</span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Database Path</span>
+                  <span class="compare-row-val"><code class="code-chip">%APPDATA%\TrackForge\tracker.db</code></span>
+                </li>
+                <li>
+                  <span class="compare-row-key">Best For</span>
+                  <span class="compare-row-val">No Store access or immediate updates</span>
+                </li>
+              </ul>
+
+              <a
+                data-portable-link
+                href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"
+                class="ob-btn ob-btn-ghost"
+              >Download Portable Windows ZIP</a>
+              <p class="compare-sub-action">
+                <a
+                  href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"
+                  id="compare-sha-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >View release notes &amp; SHA-256 on GitHub</a>
+              </p>
+            </article>
+          </div>
+
+          <div class="shared-db-note" role="note">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="9" ry="3" />
+              <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+              <path d="M3 12a9 3 0 0 0 18 0" />
+            </svg>
+            <p>
+              <strong>Shared local database:</strong> Switching between the Microsoft Store build and the Portable ZIP preserves all of your saved hackathons, jobs, custom statuses, notes, and AI settings because both read and write the exact same file at <code class="code-chip">%APPDATA%\TrackForge\tracker.db</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         INSTALL GUIDE & SMARTSCREEN / SMART APP CONTROL FAQ
+         ========================================================= -->
+    <section id="faq" class="page-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="ob-mono section-kicker">Install Guide &amp; FAQ</span>
+            <h2 class="ob-display section-title">Portable setup &amp;<br />Windows warnings.</h2>
+          </div>
+          <p class="section-lead">
+            Four quick steps to run the portable ZIP, plus plain-English answers for Windows SmartScreen and Windows 11 Smart App Control.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="ob-mono step-num tabular">Step 01</span>
+            <h3 class="ob-condensed step-title">Unblock ZIP</h3>
+            <p class="step-copy">
+              Download the latest ZIP above. Right-click it in File Explorer, open <strong>Properties</strong>, check <strong>Unblock</strong>, and click <strong>OK</strong>.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <span class="ob-mono step-num tabular">Step 02</span>
+            <h3 class="ob-condensed step-title">Extract All</h3>
+            <p class="step-copy">
+              Extract the entire archive to a permanent folder like <code class="code-chip">C:\Apps\TrackForge</code>. Do not run it from inside the ZIP preview window.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <span class="ob-mono step-num tabular">Step 03</span>
+            <h3 class="ob-condensed step-title">Run TrackForge.exe</h3>
+            <p class="step-copy">
+              Open the extracted folder and launch <code class="code-chip">TrackForge.exe</code>. Requires the
+              <a href="https://developer.microsoft.com/en-us/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">Microsoft Edge WebView2 Runtime</a> (pre-installed on Windows 11).
+            </p>
+          </article>
+
+          <article class="step-card">
+            <span class="ob-mono step-num tabular">Step 04</span>
+            <h3 class="ob-condensed step-title">Optional Shortcut</h3>
+            <p class="step-copy">
+              Run <code class="code-chip">Create-Desktop-Shortcut.bat</code> inside the folder, or right-click the system tray icon &rarr; <strong>Shortcuts</strong>.
+            </p>
+          </article>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary class="faq-summary">
+              <span>Why does Windows SmartScreen or Smart App Control warn on TrackForge.exe?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Windows shows a publisher-verification warning for <strong>any</strong> newly released open-source <code class="code-chip">.exe</code> that is not digitally signed with a paid or Microsoft code-signing certificate. It is a publisher check, <strong>not a malware detection</strong>.
+              </p>
+              <p>
+                Every line of TrackForge and its launcher (<a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/launcher/TrackForgeLauncher.cs" target="_blank" rel="noopener noreferrer">launcher/TrackForgeLauncher.cs</a>) is MIT-licensed and public, and every release ZIP is built transparently by GitHub Actions with verifiable <code class="code-chip">.sha256</code> checksums. If you want zero warnings, install the Microsoft-signed build from the
+                <a href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS" target="_blank" rel="noopener noreferrer">Microsoft Store</a>.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item" open>
+            <summary class="faq-summary">
+              <span>How do I run the portable build safely without disabling Windows security?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                <strong>If you see Windows SmartScreen (&ldquo;Windows protected your PC&rdquo;):</strong> Click <strong>More info</strong>, then click <strong>Run anyway</strong>.
+              </p>
+              <p>
+                <strong>If Windows 11 Smart App Control blocks TrackForge.exe (no &ldquo;Run anyway&rdquo; button):</strong> Do <em>not</em> turn off Smart App Control. The bundled <code class="code-chip">runtime\node\node.exe</code> is officially signed by the OpenJS Foundation / Microsoft, so you can launch TrackForge in a standalone app window using the exact same local database:
+              </p>
+              <ol>
+                <li><strong>Easiest:</strong> Double-click <code class="code-chip">Start-TrackForge-Browser.cmd</code> inside the extracted folder.</li>
+                <li><strong>Direct PowerShell command</strong> (works even if <code class="code-chip">.cmd</code> scripts are blocked):</li>
+              </ol>
+
+              <div class="cmd-box">
+                <code>.\runtime\node\node.exe .\launcher\start-standalone.mjs</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy=".\runtime\node\node.exe .\launcher\start-standalone.mjs"
+                  aria-label="Copy start command"
+                >Copy</button>
+              </div>
+
+              <p>To create a Smart-App-Control-compatible Desktop &amp; Start Menu shortcut pointing directly to the signed <code class="code-chip">node.exe</code>, run once:</p>
+
+              <div class="cmd-box">
+                <code>.\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy=".\runtime\node\node.exe .\launcher\start-standalone.mjs --create-shortcuts"
+                  aria-label="Copy create shortcuts command"
+                >Copy</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Do I need Node.js or WebView2 installed separately?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                <strong>Node.js 24 is bundled</strong> inside both the Microsoft Store package and the Portable Windows ZIP — no separate Node.js installation is required.
+              </p>
+              <p>
+                <strong>WebView2</strong> is pre-installed on Windows 11 and most updated Windows 10 PCs. If <code class="code-chip">TrackForge.exe</code> reports that WebView2 is missing, install the official
+                <a href="https://developer.microsoft.com/en-us/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">Microsoft Edge WebView2 Runtime (Evergreen)</a>.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Where is my data stored, and how do I back it up or uninstall?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                All saved entries, deadlines, notes, custom statuses, and optional AI settings live in <code class="code-chip">%APPDATA%\TrackForge\tracker.db</code>. Logs and the WebView2 browser profile live in <code class="code-chip">%LOCALAPPDATA%\TrackForge\</code>. Zero Windows Registry keys are created or modified.
+              </p>
+              <p>
+                To back up, quit TrackForge and copy <code class="code-chip">tracker.db</code> anywhere safe, or use the built-in CSV / JSON export. To uninstall the portable build completely, quit from the tray, run <code class="code-chip">Remove-Shortcuts.bat</code> if used, delete the extracted folder, and optionally remove <code class="code-chip">%LOCALAPPDATA%\TrackForge</code> and <code class="code-chip">%APPDATA%\TrackForge</code>.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>How can I verify the downloaded ZIP checksum?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Every GitHub release publishes a matching <code class="code-chip">.sha256</code> file alongside the ZIP. After downloading, compare the local hash in PowerShell:
+              </p>
+              <div class="cmd-box">
+                <code>Get-FileHash .\TrackForge-v*-win-x64.zip -Algorithm SHA256</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy="Get-FileHash .\TrackForge-v*-win-x64.zip -Algorithm SHA256"
+                  aria-label="Copy SHA-256 verification command"
+                >Copy</button>
+              </div>
+              <p>
+                The output hash should match the value inside the release&rsquo;s <code class="code-chip">.sha256</code> file.
+              </p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-wordmark">TrackForge</span>
+        <p class="footer-credit">Built by Mahesh Patil &middot; Free and open source under the MIT License.</p>
+      </div>
+
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://github.com/MaheshPatil31/hackathon-job-tracker" class="footer-link" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases" class="footer-link" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/issues" class="footer-link" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/blob/main/LICENSE" class="footer-link" target="_blank" rel="noopener noreferrer">MIT License</a>
+        <a href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS" class="footer-link" target="_blank" rel="noopener noreferrer">Microsoft Store</a>
+      </nav>
+    </div>
+  </footer>
+
+  <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
