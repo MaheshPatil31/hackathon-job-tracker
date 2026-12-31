@@ -7,6 +7,8 @@
 </p>
 
 <p align="center">
+  <a href="https://maheshpatil31.github.io/hackathon-job-tracker/"><strong>🌐 Download Website</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://apps.microsoft.com/store/detail/9P2707RF0CG8?cid=DevShareMCLPCS"><strong>🪟 Get it from Microsoft Store (Recommended)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/MaheshPatil31/hackathon-job-tracker/releases/latest"><strong>⬇️ Download Portable Windows ZIP</strong></a>
