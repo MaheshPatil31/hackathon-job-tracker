@@ -148,63 +148,13 @@ body::after {
   line-height: 0.92;
 }
 
-/* Live blinking status indicator */
+/* Live status indicator */
 .ob-rec {
   display: inline-block;
   width: 8px;
   height: 8px;
   border-radius: 999px;
   background: var(--accent);
-  animation: obBlink 1.5s steps(2, end) infinite;
-}
-@keyframes obBlink {
-  50% {
-    opacity: 0.2;
-  }
-}
-
-/* Hero cursor spotlight + vignette */
-.ob-spotlight {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    55vmax circle at var(--mx, 74%) var(--my, 38%),
-    color-mix(in srgb, var(--accent) 13%, transparent),
-    transparent 56%
-  ),
-  radial-gradient(
-    48vmax circle at var(--mx, 74%) var(--my, 38%),
-    color-mix(in srgb, var(--ink) 8%, transparent),
-    transparent 62%
-  );
-  transition: background 120ms linear;
-}
-
-/* Stacked rounded volcanic-glass sheet with glowing lime top rim */
-.ob-sheet {
-  position: relative;
-  background: var(--sf);
-  color: var(--tx);
-  border-radius: var(--R) var(--R) 0 0;
-  box-shadow:
-    0 -2px 0 var(--accent),
-    0 -30px 70px -26px color-mix(in srgb, var(--accent) 52%, transparent),
-    0 -24px 60px rgba(0, 0, 0, 0.55);
-}
-
-/* Subtle diagonal volcanic-glass fracture shading */
-.ob-sheet::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    linear-gradient(64deg, transparent 49.94%, var(--ln) 50%, transparent 50.06%),
-    linear-gradient(-26deg, transparent 31.94%, color-mix(in srgb, var(--tx) 8%, transparent) 32%, transparent 32.06%),
-    linear-gradient(64deg, color-mix(in srgb, var(--tx) 3.5%, transparent) 0 50%, transparent 50%);
-  opacity: 0.55;
 }
 
 /* Diagonal razor blades of accent light behind section headers */
@@ -397,22 +347,16 @@ body::after {
   color: var(--tx2);
 }
 
-/* Subtle horizontal marquee strip for platforms */
-@keyframes obMarquee {
-  from {
-    transform: translateX(0);
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  to {
-    transform: translateX(-50%);
-  }
-}
-.ob-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: obMarquee 28s linear infinite;
-}
-.ob-marquee-track:hover {
-  animation-play-state: paused;
 }
 
 /* Scrollbars */

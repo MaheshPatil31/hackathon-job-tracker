@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type {
   EntryType,
   ExtractedPayload,
@@ -8,12 +8,14 @@ import type {
   StatusColumn,
   TrackerEntry,
 } from "@/lib/types";
+import { findDuplicateEntry } from "@/lib/ui-utils";
 import { ObsidianSelect } from "./ObsidianSelect";
 
 interface EntryPreviewModalProps {
   open: boolean;
   initialData: Partial<ExtractedPayload> | null;
   editingEntry?: TrackerEntry | null;
+  existingEntries?: TrackerEntry[];
   statuses: StatusColumn[];
   onClose: () => void;
   onSaved: (entry: TrackerEntry, isEdit: boolean) => void;
@@ -40,18 +42,25 @@ export function EntryPreviewModal(props: EntryPreviewModalProps) {
 function EntryPreviewModalInner({
   initialData,
   editingEntry,
+  existingEntries = [],
   statuses,
   onClose,
   onSaved,
 }: EntryPreviewModalProps) {
   const isEdit = Boolean(editingEntry);
+  const [updatingExisting, setUpdatingExisting] = useState(false);
 
   const getDefaultStatusForType = (t: EntryType) => {
-    const list = statuses.filter((s) => s.type === t);
-    if (t === "job") {
-      return list.find((s) => s.name === "Applied")?.name ?? list[0]?.name ?? "Applied";
+    const list = statuses.filter((s) => s.type === t && !s.auto_archive);
+    return list.find((s) => s.name === "Applied")?.name ?? list[0]?.name ?? "Applied";
+  };
+
+  const resolveInitialStatus = (t: EntryType, suggested?: string) => {
+    const valid = statuses.filter((s) => s.type === t);
+    if (suggested && valid.some((s) => s.name === suggested)) {
+      return suggested;
     }
-    return list.find((s) => s.name === "Registered")?.name ?? list[0]?.name ?? "Registered";
+    return getDefaultStatusForType(t);
   };
 
   const d = initialData ?? {};
@@ -68,7 +77,7 @@ function EntryPreviewModalInner({
   const [url, setUrl] = useState(editingEntry?.url ?? d.url ?? "");
   const [platform, setPlatform] = useState(editingEntry?.platform ?? d.platform ?? "");
   const [status, setStatus] = useState(
-    editingEntry?.status ?? getDefaultStatusForType(initialType)
+    editingEntry?.status ?? resolveInitialStatus(initialType, d.suggested_status)
   );
   const [priority, setPriority] = useState<Priority>(editingEntry?.priority ?? "medium");
   const [appliedAt, setAppliedAt] = useState(
@@ -98,7 +107,14 @@ function EntryPreviewModalInner({
     (editingEntry?.requirements ?? d.requirements ?? []).join("\n")
   );
   const [notes, setNotes] = useState(editingEntry?.notes ?? "");
-  const [submissionUrl, setSubmissionUrl] = useState(editingEntry?.submission_url ?? "");
+  const [submissionUrl, setSubmissionUrl] = useState(
+    editingEntry?.submission_url ?? d.submission_url ?? ""
+  );
+  const [pitchUrl, setPitchUrl] = useState(editingEntry?.pitch_url ?? d.pitch_url ?? "");
+  const [teamMembers, setTeamMembers] = useState(
+    editingEntry?.team_members ?? d.team_members ?? ""
+  );
+  const [outcome, setOutcome] = useState(editingEntry?.outcome ?? d.outcome ?? "");
   const [logoUrl] = useState(editingEntry?.logo_url ?? d.logo_url ?? "");
   const [extractionSource, setExtractionSource] = useState<
     "scraper" | "scraper+ai" | "text" | "text+ai" | "manual"
@@ -126,11 +142,59 @@ function EntryPreviewModalInner({
 
   const availableStatuses = statuses.filter((s) => s.type === type);
 
+  const duplicateMatch = useMemo(() => {
+    if (isEdit || existingEntries.length === 0) return null;
+    return findDuplicateEntry(existingEntries, { url, title, organization, type });
+  }, [isEdit, existingEntries, url, title, organization, type]);
+
+  const handleUpdateExistingMatch = async () => {
+    if (!duplicateMatch) return;
+    setUpdatingExisting(true);
+    setError("");
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const patch: Record<string, unknown> = {};
+      if (status && status !== duplicateMatch.status) patch.status = status;
+      if (deadline) patch.deadline = deadline;
+      if (compensation && !duplicateMatch.compensation) patch.compensation = compensation;
+      if (location && !duplicateMatch.location) patch.location = location;
+      if (mode && !duplicateMatch.mode) patch.mode = mode;
+      if (pitchUrl) patch.pitch_url = pitchUrl;
+      if (submissionUrl) patch.submission_url = submissionUrl;
+      if (teamMembers) patch.team_members = teamMembers;
+      if (outcome) patch.outcome = outcome;
+      const incomingNote = (notes || description).trim();
+      if (incomingNote) {
+        const snippet = `[${today} Update] ${incomingNote.slice(0, 260)}`;
+        patch.notes = duplicateMatch.notes
+          ? `${duplicateMatch.notes.trim()}\n\n${snippet}`
+          : snippet;
+      }
+
+      const res = await fetch(`/api/entries/${duplicateMatch.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not update existing entry");
+      onSaved(json.entry as TrackerEntry, true);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update existing entry");
+    } finally {
+      setUpdatingExisting(false);
+    }
+  };
+
   const extraFieldsFilled = [
     eventStart,
     eventEnd,
     roleOrTheme,
     teamSize,
+    teamMembers,
+    pitchUrl,
+    outcome,
     eligibility,
     description,
     requirementsText,
@@ -173,12 +237,18 @@ function EntryPreviewModalInner({
     if (ex.tags?.length) setTags(ex.tags);
     if (ex.description) setDescription(ex.description);
     if (ex.requirements?.length) setRequirementsText(ex.requirements.join("\n"));
+    if (ex.pitch_url) setPitchUrl(ex.pitch_url);
+    if (ex.submission_url) setSubmissionUrl(ex.submission_url);
+    if (ex.team_members) setTeamMembers(ex.team_members);
+    if (ex.outcome) setOutcome(ex.outcome);
     setExtractionSource(ex.extraction_source);
     setConfidence(ex.confidence);
     setWarning(ex.warning);
 
     const validForNew = statuses.filter((s) => s.type === ex.type);
-    if (!validForNew.some((s) => s.name === status)) {
+    if (ex.suggested_status && validForNew.some((s) => s.name === ex.suggested_status)) {
+      setStatus(ex.suggested_status);
+    } else if (!validForNew.some((s) => s.name === status)) {
       setStatus(getDefaultStatusForType(ex.type));
     }
   };
@@ -264,6 +334,9 @@ function EntryPreviewModalInner({
           .filter(Boolean),
         notes: notes.trim(),
         submission_url: submissionUrl.trim(),
+        pitch_url: pitchUrl.trim(),
+        team_members: teamMembers.trim(),
+        outcome: outcome.trim(),
         logo_url: logoUrl.trim(),
         extraction_source: extractionSource,
       };
@@ -395,6 +468,28 @@ function EntryPreviewModalInner({
         {/* Scrollable Body + Pinned Footer */}
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+            {duplicateMatch && (
+              <div className="border border-[var(--accent)]/60 bg-[var(--accent)]/10 px-4 py-3 text-[13px] text-[var(--tx)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="ob-mono text-[10.5px] text-[var(--accent-text)]">
+                    Existing Entry Matched
+                  </div>
+                  <p className="mt-0.5 truncate">
+                    <strong>{duplicateMatch.title}</strong> ({duplicateMatch.status}
+                    {duplicateMatch.is_archived ? " · Archived" : ""})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={updatingExisting}
+                  onClick={handleUpdateExistingMatch}
+                  className="ob-btn !min-h-8 !h-8 !px-3.5 !text-[11px] shrink-0"
+                >
+                  {updatingExisting ? "Updating..." : "Update Existing Instead"}
+                </button>
+              </div>
+            )}
+
             {warning && activeTab !== "paste" && (
               <div className="border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200 flex items-center justify-between gap-4">
                 <p className="leading-snug">{warning}</p>
@@ -522,19 +617,29 @@ function EntryPreviewModalInner({
                   </div>
                 </div>
 
-                {/* Deadline, Prize/Salary, Mode */}
+                {/* Date, Prize/Salary, Mode */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className={LABEL_CLASS}>
-                      {type === "hackathon" ? "Submission Deadline" : "Next Deadline / OA"}
-                    </label>
-                    <input
-                      type="date"
-                      value={deadline}
-                      onChange={(e) => setDeadline(e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </div>
+                  {type === "hackathon" ? (
+                    <div>
+                      <label className={LABEL_CLASS}>Submission Deadline</label>
+                      <input
+                        type="date"
+                        value={deadline}
+                        onChange={(e) => setDeadline(e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className={LABEL_CLASS}>Applied Date</label>
+                      <input
+                        type="date"
+                        value={appliedAt}
+                        onChange={(e) => setAppliedAt(e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "Prize Pool" : "Salary / Stipend"}
@@ -608,15 +713,27 @@ function EntryPreviewModalInner({
             {activeTab === "details" && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className={LABEL_CLASS}>Applied / Saved Date</label>
-                    <input
-                      type="date"
-                      value={appliedAt}
-                      onChange={(e) => setAppliedAt(e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </div>
+                  {type === "hackathon" ? (
+                    <div>
+                      <label className={LABEL_CLASS}>Applied / Registered Date</label>
+                      <input
+                        type="date"
+                        value={appliedAt}
+                        onChange={(e) => setAppliedAt(e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className={LABEL_CLASS}>OA / Interview Date (Optional)</label>
+                      <input
+                        type="date"
+                        value={deadline}
+                        onChange={(e) => setDeadline(e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className={LABEL_CLASS}>
                       {type === "hackathon" ? "Hack Start" : "Interview / Start"}
@@ -640,6 +757,41 @@ function EntryPreviewModalInner({
                     />
                   </div>
                 </div>
+
+                {type === "hackathon" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className={LABEL_CLASS}>Pitch Deck / PPT Link</label>
+                      <input
+                        type="url"
+                        value={pitchUrl}
+                        onChange={(e) => setPitchUrl(e.target.value)}
+                        placeholder="https://docs.google.com/..."
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className={LABEL_CLASS}>Team Name / Members</label>
+                      <input
+                        type="text"
+                        value={teamMembers}
+                        onChange={(e) => setTeamMembers(e.target.value)}
+                        placeholder="e.g., Team Forge — 3 members"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className={LABEL_CLASS}>Result / Placement</label>
+                      <input
+                        type="text"
+                        value={outcome}
+                        onChange={(e) => setOutcome(e.target.value)}
+                        placeholder="e.g., 1st Place, Top 10 Finalist"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>

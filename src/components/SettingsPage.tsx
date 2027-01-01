@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import type { AISettings, EntryType, StatusColor } from "@/lib/types";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import type { AISettings, DueReminderItem, EntryType, ReminderSettings, StatusColor } from "@/lib/types";
 import { exportEntriesToCsv, exportEntriesToJson, STATUS_COLORS } from "@/lib/ui-utils";
 import { SURFACE_TONES, useTheme } from "./ThemeProvider";
 import { useTracker } from "./TrackerProvider";
@@ -17,7 +18,7 @@ const COLOR_LIST: StatusColor[] = [
   "rose",
 ];
 
-type SettingsSection = "ai" | "statuses" | "appearance" | "data";
+type SettingsSection = "ai" | "statuses" | "reminders" | "appearance" | "data";
 
 const TONE_PREVIEW: Record<string, { bg: string; ink: string; accent: string }> = {
   obsidian: { bg: "#050505", ink: "#f5f5f2", accent: "#d7ff3f" },
@@ -31,12 +32,103 @@ export function SettingsPage() {
     entries,
     statuses,
     aiSettings,
+    reminderSettings,
     setAiSettings,
+    setReminderSettings,
     createStatus,
+    updateStatusById,
     deleteStatus,
   } = useTracker();
 
   const [section, setSection] = useState<SettingsSection>("ai");
+
+  const [draftReminders, setDraftReminders] = useState<ReminderSettings | null>(null);
+  const [savingReminders, setSavingReminders] = useState(false);
+  const [remindersSavedMsg, setRemindersSavedMsg] = useState("");
+  const [testReminderMsg, setTestReminderMsg] = useState("");
+  const [duePreview, setDuePreview] = useState<DueReminderItem[]>([]);
+
+  const activeReminders = draftReminders ?? reminderSettings;
+
+  useEffect(() => {
+    if (section !== "reminders") return;
+    let cancelled = false;
+    fetch("/api/reminders")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.reminders) {
+          setDuePreview(json.reminders as DueReminderItem[]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [section, reminderSettings]);
+
+  const handleSaveReminders = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingReminders(true);
+    setRemindersSavedMsg("");
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reminders: activeReminders }),
+      });
+      const json = await res.json();
+      if (res.ok && json.reminders) {
+        setReminderSettings(json.reminders as ReminderSettings);
+        setDraftReminders(null);
+        setRemindersSavedMsg("Reminder preferences saved locally.");
+        setTimeout(() => setRemindersSavedMsg(""), 2500);
+        // Refresh due preview
+        const remRes = await fetch("/api/reminders");
+        if (remRes.ok) {
+          const remJson = await remRes.json();
+          setDuePreview((remJson.reminders ?? []) as DueReminderItem[]);
+        }
+      }
+    } finally {
+      setSavingReminders(false);
+    }
+  };
+
+  const handleTestReminder = () => {
+    const wv = (
+      window as unknown as { chrome?: { webview?: { postMessage?: (msg: string) => void } } }
+    ).chrome?.webview;
+    if (wv?.postMessage) {
+      wv.postMessage("TEST_REMINDER");
+      setTestReminderMsg("Sent test notification to Windows tray.");
+    } else if (typeof Notification !== "undefined") {
+      if (Notification.permission === "granted") {
+        new Notification("TrackForge Test Reminder", {
+          body:
+            duePreview.length > 0
+              ? `${duePreview.length} upcoming deadline(s) in your alert window.`
+              : "Desktop reminders are active! Launch TrackForge.exe for Windows tray notifications.",
+        });
+        setTestReminderMsg("Browser test notification sent.");
+      } else if (Notification.permission !== "denied") {
+        Notification.requestPermission().then((perm) => {
+          if (perm === "granted") {
+            new Notification("TrackForge Test Reminder", {
+              body: "Desktop reminders are configured. Launch TrackForge.exe for native tray alerts.",
+            });
+            setTestReminderMsg("Browser test notification sent.");
+          } else {
+            setTestReminderMsg("Open TrackForge.exe and use Tray -> Send Test Reminder.");
+          }
+        });
+      } else {
+        setTestReminderMsg("Launch TrackForge.exe for native Windows tray notifications.");
+      }
+    } else {
+      setTestReminderMsg("Launch TrackForge.exe for native Windows tray notifications.");
+    }
+    setTimeout(() => setTestReminderMsg(""), 3500);
+  };
 
   const [draftProvider, setDraftProvider] = useState<AISettings["provider"] | null>(null);
   const [draftApiKey, setDraftApiKey] = useState<string | null>(null);
@@ -51,6 +143,7 @@ export function SettingsPage() {
   const [statusType, setStatusType] = useState<EntryType>("job");
   const [newStatusName, setNewStatusName] = useState("");
   const [newStatusColor, setNewStatusColor] = useState<StatusColor>("indigo");
+  const [newStatusAutoArchive, setNewStatusAutoArchive] = useState(false);
   const [statusError, setStatusError] = useState("");
 
   const handleSaveAi = async (e: React.FormEvent) => {
@@ -81,12 +174,16 @@ export function SettingsPage() {
     e.preventDefault();
     if (!newStatusName.trim()) return;
     setStatusError("");
-    const res = await createStatus(statusType, newStatusName.trim(), newStatusColor);
+    const res = await createStatus(statusType, newStatusName.trim(), newStatusColor, {
+      is_terminal: newStatusAutoArchive,
+      auto_archive: newStatusAutoArchive,
+    });
     if (!res.ok) {
       setStatusError(res.error || "Could not create stage");
       return;
     }
     setNewStatusName("");
+    setNewStatusAutoArchive(false);
   };
 
   const handleDeleteStatus = async (id: string) => {
@@ -104,6 +201,7 @@ export function SettingsPage() {
   const tabs: Array<{ id: SettingsSection; label: string; meta: string }> = [
     { id: "ai", label: "AI Extraction", meta: aiSettings.provider === "none" ? "OFF" : aiSettings.provider.toUpperCase() },
     { id: "statuses", label: "Pipeline Stages", meta: String(statuses.length) },
+    { id: "reminders", label: "Reminders", meta: reminderSettings.enabled ? `${reminderSettings.leadHours}H` : "OFF" },
     { id: "appearance", label: "Appearance", meta: surfaceTone.toUpperCase() },
     { id: "data", label: "Data & Export", meta: `${entries.length} ITEMS` },
   ];
@@ -295,7 +393,7 @@ export function SettingsPage() {
                 {filteredStatuses.map((s, idx) => (
                   <div
                     key={s.id}
-                    className="py-4 flex items-center justify-between gap-4"
+                    className="py-4 flex flex-wrap items-center justify-between gap-4"
                   >
                     <div className="flex items-center gap-4 min-w-0">
                       <span className="font-mono text-[13px] text-[var(--tx3)] tabular-nums w-6">
@@ -307,19 +405,38 @@ export function SettingsPage() {
                       <span className="text-[17px] font-semibold text-[var(--tx)] truncate">
                         {s.name}
                       </span>
-                      {s.is_terminal && (
+                      {s.is_terminal && !s.auto_archive && (
                         <span className="px-2.5 py-0.5 border border-[var(--ln2)] bg-[var(--sf2)] ob-mono text-[10.5px] text-[var(--tx2)]">
-                          Closed Stage
+                          Final Stage
+                        </span>
+                      )}
+                      {s.auto_archive && (
+                        <span className="px-2.5 py-0.5 border border-rose-500/40 bg-rose-500/10 ob-mono text-[10.5px] text-rose-400">
+                          Auto-Archive
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteStatus(s.id)}
-                      className="ob-mono text-[var(--tx3)] hover:text-rose-400 transition cursor-pointer shrink-0"
-                    >
-                      Remove
-                    </button>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateStatusById(s.id, {
+                            auto_archive: !s.auto_archive,
+                            is_terminal: !s.auto_archive ? true : s.is_terminal,
+                          })
+                        }
+                        className="ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--accent-text)] transition cursor-pointer"
+                      >
+                        {s.auto_archive ? "Disable Auto-Archive" : "Set Auto-Archive"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteStatus(s.id)}
+                        className="ob-mono text-[11px] text-[var(--tx3)] hover:text-rose-400 transition cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -354,11 +471,211 @@ export function SettingsPage() {
                     />
                   ))}
                 </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none ob-mono text-[11px] text-[var(--tx2)]">
+                  <input
+                    type="checkbox"
+                    checked={newStatusAutoArchive}
+                    onChange={(e) => setNewStatusAutoArchive(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--accent)]"
+                  />
+                  Auto-Archive
+                </label>
                 <button type="submit" className="ob-btn shrink-0">
                   Add Stage
                 </button>
               </form>
             </div>
+          )}
+
+          {section === "reminders" && (
+            <form onSubmit={handleSaveReminders} className="space-y-8 max-w-3xl">
+              <div className="space-y-2">
+                <h2 className="ob-condensed text-[30px] sm:text-[36px] text-[var(--tx)] leading-none">
+                  Desktop Tray Reminders &amp; Follow-Ups
+                </h2>
+                <p className="text-[15px] text-[var(--tx2)] leading-relaxed">
+                  TrackForge.exe checks your local SQLite database on startup and every 4 hours, firing a native Windows tray notification at most once per entry per day. Clicking a notification jumps straight to that entry.
+                </p>
+              </div>
+
+              {/* Master Toggle + Overdue Toggle */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="border border-[var(--ln2)] bg-[var(--bg)] p-5 flex items-start justify-between gap-4 cursor-pointer">
+                  <div>
+                    <div className="ob-condensed text-[20px] leading-none text-[var(--tx)]">
+                      Enable Tray Alerts
+                    </div>
+                    <p className="text-[13px] text-[var(--tx2)] mt-1.5">
+                      Show native Windows tray alerts for hackathon deadlines and scheduled job OAs/interviews.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={activeReminders.enabled}
+                    onChange={(e) =>
+                      setDraftReminders({ ...activeReminders, enabled: e.target.checked })
+                    }
+                    className="w-5 h-5 mt-0.5 accent-[var(--accent)] shrink-0"
+                  />
+                </label>
+
+                <label className="border border-[var(--ln2)] bg-[var(--bg)] p-5 flex items-start justify-between gap-4 cursor-pointer">
+                  <div>
+                    <div className="ob-condensed text-[20px] leading-none text-[var(--tx)]">
+                      Include Overdue
+                    </div>
+                    <p className="text-[13px] text-[var(--tx2)] mt-1.5">
+                      Also alert on active dated items whose deadline has already passed.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={activeReminders.includeOverdue}
+                    onChange={(e) =>
+                      setDraftReminders({
+                        ...activeReminders,
+                        includeOverdue: e.target.checked,
+                      })
+                    }
+                    className="w-5 h-5 mt-0.5 accent-[var(--accent)] shrink-0"
+                  />
+                </label>
+              </div>
+
+              {/* Lead Time Selector */}
+              <div className="space-y-3">
+                <label className="ob-mono text-[var(--tx2)] block">Alert Lead Time</label>
+                <div className="grid grid-cols-3 gap-3">
+                  {([24, 48, 72] as Array<24 | 48 | 72>).map((hours) => {
+                    const active = activeReminders.leadHours === hours;
+                    return (
+                      <button
+                        key={hours}
+                        type="button"
+                        onClick={() =>
+                          setDraftReminders({ ...activeReminders, leadHours: hours })
+                        }
+                        className={`p-4 border text-left transition cursor-pointer ${
+                          active
+                            ? "bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]"
+                            : "bg-[var(--bg)] text-[var(--tx)] border-[var(--ln2)] hover:border-[var(--tx)]"
+                        }`}
+                      >
+                        <div className="ob-condensed text-[22px] leading-none">{hours} Hours</div>
+                        <div
+                          className={`text-[12.5px] mt-1 ${
+                            active ? "opacity-80" : "text-[var(--tx2)]"
+                          }`}
+                        >
+                          {hours === 24
+                            ? "Today & tomorrow"
+                            : hours === 48
+                            ? "Next 2 days"
+                            : "Next 3 days"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Follow-Up Stale Thresholds */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--ln)]">
+                <div className="space-y-2">
+                  <label className="ob-mono text-[var(--tx2)] block">
+                    Jobs Follow-Up Threshold (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={3}
+                    max={90}
+                    value={activeReminders.staleJobDays}
+                    onChange={(e) =>
+                      setDraftReminders({
+                        ...activeReminders,
+                        staleJobDays: Number(e.target.value) || 14,
+                      })
+                    }
+                    className="w-full h-11 bg-[var(--bg)] border border-[var(--ln2)] px-4 font-mono text-[15px] text-[var(--tx)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <p className="text-[12.5px] text-[var(--tx3)]">
+                    Flags &ldquo;Applied&rdquo; jobs waiting this many days without a reply or follow-up.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="ob-mono text-[var(--tx2)] block">
+                    Hackathon Follow-Up Threshold (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={3}
+                    max={60}
+                    value={activeReminders.staleHackathonDays}
+                    onChange={(e) =>
+                      setDraftReminders({
+                        ...activeReminders,
+                        staleHackathonDays: Number(e.target.value) || 10,
+                      })
+                    }
+                    className="w-full h-11 bg-[var(--bg)] border border-[var(--ln2)] px-4 font-mono text-[15px] text-[var(--tx)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <p className="text-[12.5px] text-[var(--tx3)]">
+                    Flags &ldquo;Applied&rdquo; or &ldquo;Pitch Submitted&rdquo; hackathons waiting this long.
+                  </p>
+                </div>
+              </div>
+
+              {/* Currently Triggering Preview */}
+              <div className="border border-[var(--ln2)] bg-[var(--bg)] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="ob-mono text-[11px] text-[var(--accent-text)]">
+                    Currently in Alert Window ({duePreview.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleTestReminder}
+                    className="ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--accent-text)] underline cursor-pointer"
+                  >
+                    Send Test Reminder
+                  </button>
+                </div>
+                {testReminderMsg && (
+                  <p className="text-[12.5px] text-[var(--accent-text)]">{testReminderMsg}</p>
+                )}
+                {duePreview.length === 0 ? (
+                  <p className="text-[13.5px] text-[var(--tx2)]">
+                    No active deadlines currently inside your {activeReminders.leadHours}h window.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--ln)]">
+                    {duePreview.slice(0, 5).map((item) => (
+                      <Link
+                        key={item.entryId}
+                        href={`/entries/${item.entryId}`}
+                        className="py-2.5 flex items-center justify-between gap-3 text-[13.5px] hover:text-[var(--accent-text)] transition"
+                      >
+                        <span className="truncate font-medium text-[var(--tx)]">
+                          {item.title}
+                        </span>
+                        <span className="font-mono text-[11.5px] text-[var(--accent-text)] shrink-0">
+                          {item.urgencyLabel}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[var(--ln)]">
+                <span className="ob-mono text-[var(--accent-text)]">
+                  {remindersSavedMsg || "Stored locally in SQLite"}
+                </span>
+                <button type="submit" disabled={savingReminders} className="ob-btn">
+                  {savingReminders ? "Saving..." : "Save Reminder Settings"}
+                </button>
+              </div>
+            </form>
           )}
 
           {section === "appearance" && (

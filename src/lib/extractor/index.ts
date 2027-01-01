@@ -8,11 +8,13 @@ import {
   extractBulletHighlights,
   extractCompensationFromText,
   extractDatesFromText,
+  extractHackathonPersonalFields,
   extractModeAndLocation,
   extractOrganizerFromText,
   extractSlugFallback,
   extractTagsFromText,
   extractTeamSize,
+  inferSuggestedStatus,
   normalizeAndValidateUrl,
 } from "./heuristics";
 import { scrapeUrl } from "./platforms";
@@ -78,12 +80,17 @@ export async function extractOpportunityFromText(
   });
 
   const resolvedType = options?.forceType ?? classified.type;
-  const dates = extractDatesFromText(text);
+  const dates = extractDatesFromText(text, resolvedType);
   const loc = extractModeAndLocation(text);
   const compensation = extractCompensationFromText(text, resolvedType);
   const teamSize = extractTeamSize(text);
   const tags = extractTagsFromText(text);
   const bullets = extractBulletHighlights(lines.filter((l) => /^[•\-*▪–]/.test(l) || l.length > 35));
+  const personal =
+    resolvedType === "hackathon"
+      ? extractHackathonPersonalFields(text)
+      : { pitch_url: "", submission_url: "", team_members: "", outcome: "" };
+  const suggestedStatus = inferSuggestedStatus(text, resolvedType, true);
 
   const organizerFromText = extractOrganizerFromText(text);
   const basePayload: ExtractedPayload = {
@@ -106,6 +113,11 @@ export async function extractOpportunityFromText(
     description: cleanWhitespace(text).slice(0, 650),
     requirements: bullets.slice(0, 6),
     logo_url: "",
+    pitch_url: personal.pitch_url,
+    submission_url: personal.submission_url,
+    team_members: personal.team_members,
+    outcome: personal.outcome,
+    suggested_status: suggestedStatus,
     extraction_source: "text",
     raw_metadata: { extracted_from_pasted_text: true },
   };

@@ -1,24 +1,18 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { Archive, ArchiveRestore } from "lucide-react";
 import type { ExtractedPayload } from "@/lib/types";
-import { getCountdown } from "@/lib/ui-utils";
-import { ObsidianPolyhedron } from "./ObsidianPolyhedron";
+import {
+  getCountdown,
+  getWaitingInfo,
+  isEntryArchived,
+  STATUS_COLORS,
+} from "@/lib/ui-utils";
 import { useTracker } from "./TrackerProvider";
 
-type IndexFilter = "all" | "due" | "hackathon" | "job";
-
-const MARQUEE_PLATFORMS = [
-  "DEVPOST",
-  "DEVFOLIO",
-  "UNSTOP",
-  "GREENHOUSE",
-  "LEVER",
-  "ASHBY",
-  "LINKEDIN",
-  "LOCAL SQLITE",
-];
+type IndexFilter = "all" | "due" | "hackathon" | "job" | "archived";
 
 export function OverviewPage() {
   const {
@@ -28,6 +22,7 @@ export function OverviewPage() {
     openExtractPreview,
     openManualModal,
     openInspectDrawer,
+    toggleArchiveEntry,
   } = useTracker();
 
   const [filter, setFilter] = useState<IndexFilter>("all");
@@ -35,27 +30,8 @@ export function OverviewPage() {
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState("");
   const [baseNow] = useState(() => Date.now());
-  const [scrollY, setScrollY] = useState(0);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [spotlight, setSpotlight] = useState({ mx: 74, my: 38 });
-  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const max = el.scrollHeight - el.clientHeight;
-    setScrollY(el.scrollTop);
-    setScrollProgress(max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0);
-  };
-
-  const handleHeroMove = (e: React.MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-    const my = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-    setSpotlight({ mx, my });
-  };
-
-  const handleHeroExtract = async (e: React.FormEvent) => {
+  const handleQuickExtract = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pasteUrl.trim()) return;
     setExtractError("");
@@ -80,17 +56,26 @@ export function OverviewPage() {
   };
 
   const stats = useMemo(() => {
-    const terminalSet = new Set(
-      statuses.filter((s) => s.is_terminal).map((s) => `${s.type}:${s.name}`)
-    );
-    const hackathons = entries.filter((e) => e.type === "hackathon");
-    const jobs = entries.filter((e) => e.type === "job");
-    const active = entries.filter((e) => !terminalSet.has(`${e.type}:${e.status}`));
-    const closedCount = entries.length - active.length;
-    const closedPct = entries.length > 0 ? Math.round((closedCount / entries.length) * 100) : 0;
+    const activeEntries = entries.filter((e) => !isEntryArchived(e, statuses));
+    const archivedEntries = entries.filter((e) => isEntryArchived(e, statuses));
 
-    const upcoming = entries
-      .filter((e) => e.deadline && !terminalSet.has(`${e.type}:${e.status}`))
+    const activeHackathons = activeEntries.filter((e) => e.type === "hackathon");
+    const archivedHackathonsCount = archivedEntries.filter((e) => e.type === "hackathon").length;
+    const activeJobs = activeEntries.filter((e) => e.type === "job");
+    const archivedJobsCount = archivedEntries.filter((e) => e.type === "job").length;
+
+    const selectedOrLiveHackathons = activeHackathons.filter((e) =>
+      ["Selected", "In Hackathon"].includes(e.status)
+    ).length;
+    const hackathonWins = activeHackathons.filter((e) => e.status === "Won").length;
+
+    const jobsWaiting = activeJobs.filter((e) => e.status === "Applied").length;
+    const jobsOa = activeJobs.filter((e) => e.status === "Assessment / OA").length;
+    const jobsInterview = activeJobs.filter((e) => e.status === "Interview").length;
+    const jobsOffer = activeJobs.filter((e) => e.status === "Offer Letter").length;
+
+    const upcoming = activeEntries
+      .filter((e) => Boolean(e.deadline))
       .map((e) => ({ entry: e, countdown: getCountdown(e.deadline) }))
       .filter((x) => x.countdown.daysDiff !== null && x.countdown.daysDiff >= -7)
       .sort((a, b) => (a.countdown.daysDiff ?? 999) - (b.countdown.daysDiff ?? 999));
@@ -108,51 +93,63 @@ export function OverviewPage() {
     });
 
     const jobStages = statuses
-      .filter((s) => s.type === "job")
+      .filter((s) => s.type === "job" && !s.auto_archive)
       .sort((a, b) => a.position - b.position)
       .map((s) => ({
         ...s,
-        count: jobs.filter((e) => e.status === s.name).length,
+        count: activeJobs.filter((e) => e.status === s.name).length,
       }));
 
     const hackathonStages = statuses
-      .filter((s) => s.type === "hackathon")
+      .filter((s) => s.type === "hackathon" && !s.auto_archive)
       .sort((a, b) => a.position - b.position)
       .map((s) => ({
         ...s,
-        count: hackathons.filter((e) => e.status === s.name).length,
+        count: activeHackathons.filter((e) => e.status === s.name).length,
       }));
 
-    const sortedByRecent = [...entries].sort((a, b) =>
+    const sortedActiveByRecent = [...activeEntries].sort((a, b) =>
+      b.updated_at.localeCompare(a.updated_at)
+    );
+    const sortedArchivedByRecent = [...archivedEntries].sort((a, b) =>
       b.updated_at.localeCompare(a.updated_at)
     );
 
     return {
-      total: entries.length,
-      activeCount: active.length,
-      closedCount,
-      closedPct,
-      hackathonCount: hackathons.length,
-      activeHackathonCount: hackathons.filter(
-        (e) => !terminalSet.has(`hackathon:${e.status}`)
-      ).length,
-      jobCount: jobs.length,
-      activeJobCount: jobs.filter((e) => !terminalSet.has(`job:${e.status}`)).length,
+      activeCount: activeEntries.length,
+      archivedCount: archivedEntries.length,
+      activeHackathonCount: activeHackathons.length,
+      archivedHackathonsCount,
+      selectedOrLiveHackathons,
+      hackathonWins,
+      activeJobCount: activeJobs.length,
+      archivedJobsCount,
+      jobsWaiting,
+      jobsOa,
+      jobsInterview,
+      jobsOffer,
+      momentumCount: jobsOa + jobsInterview + jobsOffer + hackathonWins,
       dueSoonCount,
       upcoming,
       next7Days,
       jobStages,
       hackathonStages,
-      sortedByRecent,
+      sortedActiveByRecent,
+      sortedArchivedByRecent,
     };
   }, [entries, statuses, baseNow]);
 
   const filteredList = useMemo(() => {
     if (filter === "due") return stats.upcoming.map((u) => u.entry);
-    if (filter === "hackathon") return stats.sortedByRecent.filter((e) => e.type === "hackathon");
-    if (filter === "job") return stats.sortedByRecent.filter((e) => e.type === "job");
-    return stats.sortedByRecent;
-  }, [filter, stats.upcoming, stats.sortedByRecent]);
+    if (filter === "hackathon") {
+      return stats.sortedActiveByRecent.filter((e) => e.type === "hackathon");
+    }
+    if (filter === "job") {
+      return stats.sortedActiveByRecent.filter((e) => e.type === "job");
+    }
+    if (filter === "archived") return stats.sortedArchivedByRecent;
+    return stats.sortedActiveByRecent;
+  }, [filter, stats.upcoming, stats.sortedActiveByRecent, stats.sortedArchivedByRecent]);
 
   const dateTag = useMemo(
     () =>
@@ -173,79 +170,56 @@ export function OverviewPage() {
   }
 
   const maxDayCount = Math.max(1, ...stats.next7Days.map((d) => d.count));
-  const parallaxText = Math.max(-scrollY * 0.14, -70);
-  const heroOpacity = Math.max(0.25, 1 - scrollY / 640);
-  const parallaxObj = Math.min(scrollY * 0.18, 80);
 
   return (
-    <div
-      ref={scrollRef}
-      onScroll={handleScroll}
-      className="flex-1 overflow-y-auto relative bg-[var(--bg)]"
-    >
-      {/* Top Scroll Progress Bar */}
-      <div className="fixed top-0 left-0 right-0 h-[2px] z-[60] pointer-events-none">
-        <div
-          className="h-full origin-left bg-[var(--accent)]"
-          style={{ transform: `scaleX(${scrollProgress})` }}
-        />
-      </div>
-
-      {/* =================================================
-          FULL-BLEED OBSIDIAN HERO STAGE WITH 3D OBJECT
-          ================================================= */}
-      <section
-        onMouseMove={handleHeroMove}
-        style={
-          {
-            "--mx": `${spotlight.mx}%`,
-            "--my": `${spotlight.my}%`,
-          } as React.CSSProperties
-        }
-        className="relative min-h-[70vh] flex flex-col justify-between pt-28 pb-12 px-6 sm:px-10 lg:px-14 overflow-hidden"
-      >
-        {/* Cursor-reactive spotlight */}
-        <div className="ob-spotlight" />
-
-        {/* Rotating 3D Wireframe Polyhedron Canvas */}
-        <div
-          style={{ transform: `translate3d(0, ${parallaxObj}px, 0)` }}
-          className="pointer-events-none absolute right-[2%] lg:right-[4%] top-[10%] w-[52vw] sm:w-[44vw] lg:w-[40vw] max-w-[560px] aspect-square opacity-80"
-        >
-          <ObsidianPolyhedron className="w-full h-full" />
-        </div>
-
-        {/* Top Meta Rail */}
-        <div className="relative z-10 flex items-center justify-between max-w-[1440px] w-full mx-auto">
-          <div className="flex items-center gap-2.5 ob-mono text-[var(--tx2)]">
-            <span className="ob-rec" />
-            <span>{stats.activeCount} Active</span>
-            <span className="text-[var(--tx3)]">/</span>
-            <span>{stats.dueSoonCount} Due Soon</span>
+    <div className="flex-1 overflow-y-auto bg-[var(--bg)]">
+      <div className="max-w-[1360px] mx-auto px-6 sm:px-10 py-8 sm:py-10 space-y-10">
+        {/* Compact Obsidian Command Header + Inline URL Extractor */}
+        <section className="ob-sh pb-8 border-b border-[var(--ln2)] space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 ob-mono text-[var(--accent-text)] tabular-nums">
+              <span className="ob-rec" />
+              <span>{stats.activeCount} Active</span>
+              <span className="text-[var(--tx3)]">/</span>
+              <span className="text-[var(--tx2)]">{stats.archivedCount} Archived</span>
+            </div>
+            <span className="ob-mono text-[var(--tx2)]">{dateTag}</span>
           </div>
-          <span className="ob-mono text-[var(--tx2)]">{dateTag}</span>
-        </div>
 
-        {/* Monumental Hero Headline + Inline URL Extractor */}
-        <div
-          style={{ transform: `translate3d(0, ${parallaxText}px, 0)`, opacity: heroOpacity }}
-          className="relative z-10 max-w-[1440px] w-full mx-auto my-auto pt-8 pb-8"
-        >
-          <h1 className="ob-display text-[clamp(54px,8.6vw,138px)] text-[var(--tx)] max-w-[13ch]">
-            Track every{" "}
-            <span className="ob-mark">offer</span>{" "}
-            <span className="ob-display-wide text-[0.78em] font-light text-[var(--tx2)]">&amp;</span>{" "}
-            build.
-          </h1>
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div>
+              <h1 className="ob-display text-[clamp(44px,6.4vw,88px)] text-[var(--tx)] leading-[0.88]">
+                Command{" "}
+                <span className="ob-display-wide text-[0.75em] text-[var(--tx2)]">
+                  Overview
+                </span>
+              </h1>
+              <p className="mt-3 text-[15px] sm:text-[16px] text-[var(--tx2)] max-w-2xl">
+                Paste any hackathon or job link to auto-extract deadlines, stages, compensation, and notes into local SQLite.
+              </p>
+            </div>
 
-          <p className="mt-6 text-[17px] sm:text-[20px] leading-[1.45] text-[var(--tx2)] max-w-2xl font-normal">
-            Paste any hackathon or job application link to extract deadlines, status, compensation, and notes straight to local SQLite.
-          </p>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => openManualModal("job", false)}
+                className="ob-btn !min-h-10 !h-10 !px-4 !text-[12.5px]"
+              >
+                Add Job
+              </button>
+              <button
+                type="button"
+                onClick={() => openManualModal("hackathon", false)}
+                className="ob-btn ob-btn-ghost !min-h-10 !h-10 !px-4 !text-[12.5px]"
+              >
+                Add Hackathon
+              </button>
+            </div>
+          </div>
 
-          {/* Inline Bold URL Extractor */}
           <form
-            onSubmit={handleHeroExtract}
-            className="mt-8 flex flex-col sm:flex-row gap-3 max-w-3xl"
+            onSubmit={handleQuickExtract}
+            className="flex flex-col sm:flex-row gap-2.5 max-w-3xl"
           >
             <input
               type="text"
@@ -254,368 +228,409 @@ export function OverviewPage() {
                 setPasteUrl(e.target.value);
                 if (extractError) setExtractError("");
               }}
-              placeholder="Paste hackathon or job URL..."
-              className="flex-1 min-w-0 h-12 sm:h-[52px] bg-[var(--sf1)]/90 backdrop-blur-sm border border-[var(--ln2)] px-4 text-[15px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)]"
+              placeholder="Paste a Devpost, Devfolio, Unstop, Greenhouse, Lever, or Ashby URL..."
+              className="flex-1 min-w-0 h-11 bg-[var(--sf1)] border border-[var(--ln2)] px-4 text-[14.5px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)]"
             />
             <button
               type="submit"
               disabled={extracting || !pasteUrl.trim()}
-              className="ob-btn h-12 sm:h-[52px] shrink-0"
+              className="ob-btn !min-h-11 !h-11 shrink-0"
             >
               {extracting ? "Extracting..." : "Extract"}
-            </button>
-            <button
-              type="button"
-              onClick={() => openManualModal("job", false)}
-              className="ob-btn ob-btn-ghost h-12 sm:h-[52px] shrink-0"
-            >
-              Add Manual
             </button>
           </form>
 
           {extractError && (
-            <p className="mt-3 text-[14px] text-rose-400 font-medium">{extractError}</p>
+            <p className="text-[13.5px] text-rose-400 font-medium">{extractError}</p>
           )}
-        </div>
+        </section>
 
-        {/* Scroll Cue */}
-        <div className="relative z-10 max-w-[1440px] w-full mx-auto flex items-center justify-between pt-4 border-t border-[var(--ln)]">
-          <span className="ob-mono text-[var(--tx2)]">
-            {stats.total} Total Tracked
-          </span>
-          <span className="ob-mono text-[var(--tx2)]">
-            Scroll to Inspect Pipeline
-          </span>
-        </div>
-      </section>
-
-      {/* Seamless Marquee Strip */}
-      <div className="overflow-hidden border-y border-[var(--ln)] py-3.5 bg-[var(--sf1)]">
-        <div className="ob-marquee-track gap-12 pr-12">
-          {[...MARQUEE_PLATFORMS, ...MARQUEE_PLATFORMS].map((name, i) => (
-            <span
-              key={`${name}-${i}`}
-              className="ob-mono text-[12px] tracking-[0.18em] text-[var(--tx2)] flex items-center gap-12 whitespace-nowrap"
-            >
-              <span>{name}</span>
-              <span className="w-1.5 h-1.5 bg-[var(--accent)] rotate-45 inline-block" />
+        {/* 4-Column Domain-Aware Chamfered KPI Slabs */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link
+            href="/hackathons"
+            className="ob-slab p-5 sm:p-6 flex flex-col justify-between min-h-[144px]"
+          >
+            <span className="ob-mono text-[11px] text-[var(--tx2)]">Active Hackathons</span>
+            <div className="ob-kpi-num text-[var(--tx)] mt-3">
+              {stats.activeHackathonCount}
+            </div>
+            <span className="text-[13px] text-[var(--tx2)] mt-1.5 tabular-nums">
+              {stats.selectedOrLiveHackathons > 0
+                ? `${stats.selectedOrLiveHackathons} selected / live`
+                : `${stats.hackathonWins} won · ${stats.archivedHackathonsCount} archived`}
             </span>
-          ))}
-        </div>
-      </div>
+          </Link>
 
-      {/* =================================================
-          GLOWING ACID-LIME TOP-RIM STACKED SHEET
-          ================================================= */}
-      <section className="ob-sheet mt-6 pt-12 sm:pt-16 pb-20 px-6 sm:px-10 lg:px-14">
-        <div className="relative z-10 max-w-[1440px] mx-auto space-y-14">
-          {/* 4-Column Chamfered Volcanic-Glass KPI Slabs */}
-          <div className="ob-rv grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-            <div className="ob-slab p-6 sm:p-7 flex flex-col justify-between min-h-[164px]">
-              <span className="ob-mono text-[var(--tx2)]">Active Pipeline</span>
-              <div className="ob-kpi-num text-[var(--accent-text)] mt-4">
-                {stats.activeCount}
-              </div>
-              <span className="text-[14px] text-[var(--tx2)] mt-2 tabular-nums">
-                {stats.closedCount} closed ({stats.closedPct}%)
-              </span>
+          <Link
+            href="/deadlines"
+            className="ob-slab p-5 sm:p-6 flex flex-col justify-between min-h-[144px]"
+          >
+            <span className="ob-mono text-[11px] text-[var(--accent-text)]">Due in 7 Days</span>
+            <div
+              className={`ob-kpi-num mt-3 ${
+                stats.dueSoonCount > 0 ? "text-[var(--accent-text)]" : "text-[var(--tx)]"
+              }`}
+            >
+              {stats.dueSoonCount}
+            </div>
+            <span className="text-[13px] text-[var(--tx2)] mt-1.5">
+              Active dated deadlines
+            </span>
+          </Link>
+
+          <Link
+            href="/jobs"
+            className="ob-slab p-5 sm:p-6 flex flex-col justify-between min-h-[144px]"
+          >
+            <span className="ob-mono text-[11px] text-[var(--tx2)]">Active Jobs</span>
+            <div className="ob-kpi-num text-[var(--tx)] mt-3">
+              {stats.activeJobCount}
+            </div>
+            <span className="text-[13px] text-[var(--tx2)] mt-1.5 tabular-nums">
+              {stats.jobsWaiting} awaiting reply · {stats.archivedJobsCount} archived
+            </span>
+          </Link>
+
+          <Link
+            href="/jobs"
+            className="ob-slab p-5 sm:p-6 flex flex-col justify-between min-h-[144px]"
+          >
+            <span className="ob-mono text-[11px] text-emerald-700 dark:text-emerald-400">Active Momentum</span>
+            <div className="ob-kpi-num text-[var(--accent-text)] mt-3">
+              {stats.momentumCount}
+            </div>
+            <span className="text-[13px] text-[var(--tx2)] mt-1.5 tabular-nums">
+              {stats.jobsOa} OA · {stats.jobsInterview} Int · {stats.jobsOffer} Offer · {stats.hackathonWins} Won
+            </span>
+          </Link>
+        </section>
+
+        {/* Active Pipeline Index (Archived items excluded from active tabs) */}
+        <section className="space-y-5">
+          <div className="pb-5 border-b border-[var(--ln2)] flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div>
+              <h2 className="ob-condensed text-[30px] sm:text-[38px] leading-none text-[var(--tx)]">
+                {filter === "archived" ? "Archived Entries" : "Active Pipeline"}
+              </h2>
+              <p className="text-[13.5px] text-[var(--tx2)] mt-1.5">
+                {filter === "archived"
+                  ? "Closed, rejected, and archived items preserved safely in your database."
+                  : "Only active opportunities appear here. Archived and rejected entries stay tucked in Archive."}
+              </p>
             </div>
 
-            <Link
-              href="/deadlines"
-              className="ob-slab p-6 sm:p-7 flex flex-col justify-between min-h-[164px]"
-            >
-              <span className="ob-mono text-[var(--tx2)]">Due in 7 Days</span>
-              <div
-                className={`ob-kpi-num mt-4 ${
-                  stats.dueSoonCount > 0 ? "text-[var(--accent-text)]" : "text-[var(--tx)]"
-                }`}
-              >
-                {stats.dueSoonCount}
-              </div>
-              <span className="text-[14px] text-[var(--tx2)] mt-2">
-                Open deadline schedule
-              </span>
-            </Link>
-
-            <Link
-              href="/hackathons"
-              className="ob-slab p-6 sm:p-7 flex flex-col justify-between min-h-[164px]"
-            >
-              <span className="ob-mono text-[var(--tx2)]">Hackathons</span>
-              <div className="ob-kpi-num text-[var(--tx)] mt-4">
-                {stats.hackathonCount}
-              </div>
-              <span className="text-[14px] text-[var(--tx2)] mt-2 tabular-nums">
-                {stats.activeHackathonCount} active builds
-              </span>
-            </Link>
-
-            <Link
-              href="/jobs"
-              className="ob-slab p-6 sm:p-7 flex flex-col justify-between min-h-[164px]"
-            >
-              <span className="ob-mono text-[var(--tx2)]">Jobs</span>
-              <div className="ob-kpi-num text-[var(--tx)] mt-4">
-                {stats.jobCount}
-              </div>
-              <span className="text-[14px] text-[var(--tx2)] mt-2 tabular-nums">
-                {stats.activeJobCount} active applications
-              </span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: "all", label: "All Active", count: stats.activeCount },
+                  { id: "hackathon", label: "Hackathons", count: stats.activeHackathonCount },
+                  { id: "job", label: "Jobs", count: stats.activeJobCount },
+                  { id: "due", label: "Due Soon", count: stats.dueSoonCount },
+                  { id: "archived", label: "Archived", count: stats.archivedCount },
+                ] as Array<{ id: IndexFilter; label: string; count: number }>
+              ).map((tab) => {
+                const active = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={`px-3.5 py-2 text-[12px] font-bold uppercase tracking-[0.05em] border transition cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
+                      active
+                        ? "bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]"
+                        : "bg-[var(--sf1)] text-[var(--tx2)] border-[var(--ln2)] hover:text-[var(--tx)] hover:border-[var(--tx)]"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-80">
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Razor-Beam Section Header + Filterable Index */}
-          <div className="space-y-6">
-            <div className="ob-sh pb-6 border-b border-[var(--ln2)] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-              <div>
-                <h2 className="ob-display text-[clamp(44px,6vw,92px)] text-[var(--tx)]">
-                  Pipeline{" "}
-                  <span className="ob-display-wide text-[0.82em] text-[var(--tx2)]">
-                    Index
-                  </span>
-                </h2>
+          {filteredList.length === 0 ? (
+            <div className="py-12 px-6 border border-[var(--ln2)] bg-[var(--sf1)] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="space-y-1.5 max-w-xl">
+                <p className="ob-condensed text-[26px] leading-tight text-[var(--tx)]">
+                  {filter === "archived"
+                    ? "No archived entries yet."
+                    : filter === "due"
+                    ? "No upcoming deadlines in the next window."
+                    : "No active applications in this view."}
+                </p>
+                <p className="text-[14.5px] text-[var(--tx2)]">
+                  {filter === "archived"
+                    ? "Rejected jobs and completed hackathons you archive will show up here."
+                    : "Paste a link above or add a hackathon or job entry manually."}
+                </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    { id: "all", label: "All" },
-                    { id: "due", label: "Due Soon" },
-                    { id: "hackathon", label: "Hackathons" },
-                    { id: "job", label: "Jobs" },
-                  ] as Array<{ id: IndexFilter; label: string }>
-                ).map((tab) => {
-                  const active = filter === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilter(tab.id)}
-                      className={`px-4 py-2 text-[13px] font-bold uppercase tracking-[0.05em] border transition cursor-pointer ${
-                        active
-                          ? "bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]"
-                          : "bg-transparent text-[var(--tx2)] border-[var(--ln2)] hover:text-[var(--tx)] hover:border-[var(--tx)]"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {filteredList.length === 0 ? (
-              <div className="py-16 px-6 border border-[var(--ln2)] bg-[var(--sf1)] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div className="space-y-2 max-w-xl">
-                  <p className="ob-condensed text-[28px] sm:text-[34px] leading-tight text-[var(--tx)]">
-                    No applications tracked yet.
-                  </p>
-                  <p className="text-[16px] text-[var(--tx2)]">
-                    Paste a link in the extractor above or add your first hackathon or job entry manually.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-3 shrink-0">
+              {filter !== "archived" && (
+                <div className="flex flex-wrap gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => openManualModal("job", false)}
-                    className="ob-btn"
+                    className="ob-btn !min-h-10 !h-10"
                   >
                     Add Job
                   </button>
                   <button
                     type="button"
                     onClick={() => openManualModal("hackathon", false)}
-                    className="ob-btn ob-btn-ghost"
+                    className="ob-btn ob-btn-ghost !min-h-10 !h-10"
                   >
                     Add Hackathon
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--ln)] border-b border-[var(--ln)]">
-                {filteredList.slice(0, 14).map((entry) => {
-                  const countdown = getCountdown(entry.deadline);
-                  return (
+              )}
+            </div>
+          ) : (
+            <div className="border border-[var(--ln2)] bg-[var(--sf1)] divide-y divide-[var(--ln)]">
+              {filteredList.slice(0, 14).map((entry) => {
+                const isJob = entry.type === "job";
+                const countdown = getCountdown(entry.deadline);
+                const waiting = getWaitingInfo(entry.applied_at, entry.created_at);
+                const statusCol = statuses.find(
+                  (s) => s.type === entry.type && s.name === entry.status
+                );
+                const statusStyle = STATUS_COLORS[statusCol?.color ?? "slate"];
+
+                // Domain-aware left rail: Jobs show waiting time (or OA/Int date if set); Hackathons show deadline countdown
+                let leftLabel = "—";
+                let leftAccent = false;
+                if (isJob) {
+                  if (entry.deadline) {
+                    leftLabel = `OA ${countdown.shortLabel}`;
+                    leftAccent =
+                      countdown.urgency === "urgent" || countdown.urgency === "overdue";
+                  } else {
+                    leftLabel = waiting.shortLabel;
+                  }
+                } else if (entry.deadline) {
+                  leftLabel = countdown.shortLabel;
+                  leftAccent =
+                    countdown.urgency === "urgent" || countdown.urgency === "overdue";
+                } else if (entry.event_start) {
+                  leftLabel = entry.event_start.slice(5);
+                }
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="ob-row px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
                     <button
-                      key={entry.id}
                       type="button"
                       onClick={() => openInspectDrawer(entry.id)}
-                      className="ob-row w-full py-5 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left cursor-pointer"
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 min-w-0 flex-1 text-left cursor-pointer"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-8 min-w-0 flex-1">
-                        <span
-                          className={`w-28 shrink-0 ob-mono text-[12px] tabular-nums ${
-                            countdown.urgency === "urgent" || countdown.urgency === "overdue"
-                              ? "text-[var(--accent-text)]"
-                              : "text-[var(--tx2)]"
-                          }`}
-                        >
-                          {entry.deadline ? countdown.shortLabel : "NO DATE"}
-                        </span>
+                      <span
+                        className={`w-28 shrink-0 ob-mono text-[11.5px] tabular-nums ${
+                          leftAccent ? "text-[var(--accent-text)]" : "text-[var(--tx2)]"
+                        }`}
+                      >
+                        {leftLabel}
+                      </span>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="ob-row-title ob-condensed text-[22px] sm:text-[28px] leading-[1.08] text-[var(--tx)] truncate">
-                            {entry.title}
-                          </div>
-                          <div className="text-[14px] text-[var(--tx2)] truncate mt-1">
-                            {entry.organization || "—"}
-                            {entry.platform ? `  /  ${entry.platform}` : ""}
-                            {entry.compensation ? `  /  ${entry.compensation}` : ""}
-                          </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="ob-row-title ob-condensed text-[21px] sm:text-[24px] leading-[1.1] text-[var(--tx)] truncate">
+                          {entry.title}
+                        </div>
+                        <div className="text-[13.5px] text-[var(--tx2)] truncate mt-0.5">
+                          {entry.organization || "—"}
+                          {entry.platform ? `  /  ${entry.platform}` : ""}
+                          {entry.compensation ? `  /  ${entry.compensation}` : ""}
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-4 shrink-0">
-                        <span className="ob-mono text-[11px] text-[var(--tx2)] hidden md:inline">
-                          {entry.type}
-                        </span>
-                        <span className="px-3 py-1 border border-[var(--ln2)] bg-[var(--sf2)] text-[12px] font-bold uppercase tracking-[0.04em] text-[var(--tx)]">
-                          {entry.status}
-                        </span>
-                      </div>
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
 
-          {/* 3-Column Bottom Breakdown: 7-Day Pulse, Jobs Stages, Hackathons Stages */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-4">
-            {/* 7-Day Cadence */}
-            <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-5">
-              <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
-                <h3 className="ob-condensed text-[24px] text-[var(--tx)]">
-                  7-Day Cadence
-                </h3>
-                <Link
-                  href="/deadlines"
-                  className="ob-mono text-[var(--accent-text)] hover:underline"
-                >
-                  Schedule
-                </Link>
-              </div>
-              <div className="grid grid-cols-7 gap-2.5 items-end h-36 pt-2">
-                {stats.next7Days.map((day) => {
-                  const pct =
-                    day.count > 0
-                      ? Math.max(20, Math.round((day.count / maxDayCount) * 100))
-                      : 8;
-                  return (
-                    <div
-                      key={day.iso}
-                      title={`${day.dayLabel}: ${day.count} deadline(s)`}
-                      className="flex flex-col items-center justify-end h-full gap-2"
-                    >
-                      <span className="font-mono text-[11px] text-[var(--tx2)] tabular-nums">
-                        {day.count > 0 ? day.count : ""}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="ob-mono text-[10.5px] text-[var(--tx3)] hidden md:inline">
+                        {entry.type}
                       </span>
-                      <div className="w-full flex-1 flex items-end justify-center">
-                        <div
-                          className={`w-full max-w-[26px] transition-all duration-300 ${
-                            day.count > 0 ? "bg-[var(--accent)]" : "bg-[var(--sf2)]"
-                          }`}
-                          style={{ height: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="ob-mono text-[11px] text-[var(--tx2)]">
-                        {day.dayLabel.slice(0, 2)}
+                      <span
+                        className={`px-2.5 py-1 border text-[11.5px] font-bold uppercase tracking-[0.04em] whitespace-nowrap ${statusStyle.badge}`}
+                      >
+                        {entry.status}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleArchiveEntry(entry.id, !entry.is_archived)}
+                        title={entry.is_archived ? "Restore to active" : "Archive entry"}
+                        aria-label={
+                          entry.is_archived
+                            ? `Restore ${entry.title}`
+                            : `Archive ${entry.title}`
+                        }
+                        className="w-8 h-8 inline-flex items-center justify-center border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] transition cursor-pointer"
+                      >
+                        {entry.is_archived ? (
+                          <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
+          )}
+        </section>
 
-            {/* Jobs Pipeline */}
-            <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-4">
-              <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
-                <h3 className="ob-condensed text-[24px] text-[var(--tx)]">
-                  Jobs Stages
-                </h3>
-                <Link
-                  href="/jobs"
-                  className="ob-mono text-[var(--accent-text)] hover:underline"
-                >
-                  Board
-                </Link>
-              </div>
-              <div className="h-2 w-full bg-[var(--sf2)] flex overflow-hidden">
-                {stats.jobCount > 0 &&
-                  stats.jobStages
-                    .filter((s) => s.count > 0)
-                    .map((s, idx) => (
-                      <div
-                        key={s.id}
-                        style={{
-                          width: `${(s.count / stats.jobCount) * 100}%`,
-                          opacity: Math.max(0.28, 1 - idx * 0.14),
-                        }}
-                        className="h-full bg-[var(--tx)]"
-                      />
-                    ))}
-              </div>
-              <div className="divide-y divide-[var(--ln)]">
-                {stats.jobStages.map((s) => (
+        {/* 3-Column Bottom Breakdown: 7-Day Schedule, Jobs Funnel, Hackathons Funnel */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-4">
+          {/* 7-Day Cadence */}
+          <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-5">
+            <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
+              <h3 className="ob-condensed text-[22px] text-[var(--tx)]">
+                7-Day Schedule
+              </h3>
+              <Link
+                href="/deadlines"
+                className="ob-mono text-[11px] text-[var(--accent-text)] hover:underline"
+              >
+                Deadlines
+              </Link>
+            </div>
+            <div className="grid grid-cols-7 gap-2.5 items-end h-36 pt-2">
+              {stats.next7Days.map((day) => {
+                const pct =
+                  day.count > 0
+                    ? Math.max(20, Math.round((day.count / maxDayCount) * 100))
+                    : 8;
+                return (
                   <div
-                    key={s.id}
-                    className="py-2 flex items-center justify-between text-[14.5px]"
+                    key={day.iso}
+                    title={`${day.dayLabel}: ${day.count} deadline(s)`}
+                    className="flex flex-col items-center justify-end h-full gap-2"
                   >
-                    <span className="text-[var(--tx2)]">{s.name}</span>
-                    <span className="font-mono font-semibold tabular-nums text-[var(--tx)]">
-                      {s.count}
+                    <span className="font-mono text-[11px] text-[var(--tx2)] tabular-nums">
+                      {day.count > 0 ? day.count : ""}
+                    </span>
+                    <div className="w-full flex-1 flex items-end justify-center">
+                      <div
+                        className={`w-full max-w-[26px] transition-[height,background-color] duration-300 ${
+                          day.count > 0 ? "bg-[var(--accent)]" : "bg-[var(--sf2)]"
+                        }`}
+                        style={{ height: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="ob-mono text-[10.5px] text-[var(--tx2)]">
+                      {day.dayLabel.slice(0, 2)}
                     </span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Hackathons Pipeline */}
-            <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-4">
-              <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
-                <h3 className="ob-condensed text-[24px] text-[var(--tx)]">
-                  Hackathon Stages
-                </h3>
-                <Link
-                  href="/hackathons"
-                  className="ob-mono text-[var(--accent-text)] hover:underline"
-                >
-                  Board
-                </Link>
-              </div>
-              <div className="h-2 w-full bg-[var(--sf2)] flex overflow-hidden">
-                {stats.hackathonCount > 0 &&
-                  stats.hackathonStages
-                    .filter((s) => s.count > 0)
-                    .map((s, idx) => (
-                      <div
-                        key={s.id}
-                        style={{
-                          width: `${(s.count / stats.hackathonCount) * 100}%`,
-                          opacity: Math.max(0.3, 1 - idx * 0.14),
-                        }}
-                        className="h-full bg-[var(--accent)]"
-                      />
-                    ))}
-              </div>
-              <div className="divide-y divide-[var(--ln)]">
-                {stats.hackathonStages.map((s) => (
-                  <div
-                    key={s.id}
-                    className="py-2 flex items-center justify-between text-[14.5px]"
-                  >
-                    <span className="text-[var(--tx2)]">{s.name}</span>
-                    <span className="font-mono font-semibold tabular-nums text-[var(--tx)]">
-                      {s.count}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
-        </div>
-      </section>
+
+          {/* Jobs Funnel */}
+          <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-4">
+            <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
+              <h3 className="ob-condensed text-[22px] text-[var(--tx)]">
+                Jobs Stages
+              </h3>
+              <Link
+                href="/jobs"
+                className="ob-mono text-[11px] text-[var(--accent-text)] hover:underline"
+              >
+                Open Jobs
+              </Link>
+            </div>
+            <div className="h-2 w-full bg-[var(--sf2)] flex overflow-hidden">
+              {stats.activeJobCount > 0 &&
+                stats.jobStages
+                  .filter((s) => s.count > 0)
+                  .map((s) => (
+                    <div
+                      key={s.id}
+                      style={{
+                        width: `${(s.count / stats.activeJobCount) * 100}%`,
+                      }}
+                      className={`h-full ${STATUS_COLORS[s.color].bar}`}
+                    />
+                  ))}
+            </div>
+            <div className="divide-y divide-[var(--ln)]">
+              {stats.jobStages.map((s) => (
+                <div
+                  key={s.id}
+                  className="py-2 flex items-center justify-between text-[14px]"
+                >
+                  <span className="inline-flex items-center gap-2 text-[var(--tx2)]">
+                    <span className={`w-2 h-2 rounded-full ${STATUS_COLORS[s.color].dot}`} />
+                    {s.name}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--tx)]">
+                    {s.count}
+                  </span>
+                </div>
+              ))}
+              {stats.archivedJobsCount > 0 && (
+                <div className="pt-2.5 flex items-center justify-between text-[12.5px] text-[var(--tx3)]">
+                  <span>Archived / Rejected</span>
+                  <span className="font-mono tabular-nums">{stats.archivedJobsCount}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Hackathons Funnel */}
+          <div className="bg-[var(--sf1)] border border-[var(--ln2)] p-6 space-y-4">
+            <div className="flex items-baseline justify-between border-b border-[var(--ln)] pb-3">
+              <h3 className="ob-condensed text-[22px] text-[var(--tx)]">
+                Hackathon Stages
+              </h3>
+              <Link
+                href="/hackathons"
+                className="ob-mono text-[11px] text-[var(--accent-text)] hover:underline"
+              >
+                Open Hackathons
+              </Link>
+            </div>
+            <div className="h-2 w-full bg-[var(--sf2)] flex overflow-hidden">
+              {stats.activeHackathonCount > 0 &&
+                stats.hackathonStages
+                  .filter((s) => s.count > 0)
+                  .map((s) => (
+                    <div
+                      key={s.id}
+                      style={{
+                        width: `${(s.count / stats.activeHackathonCount) * 100}%`,
+                      }}
+                      className={`h-full ${STATUS_COLORS[s.color].bar}`}
+                    />
+                  ))}
+            </div>
+            <div className="divide-y divide-[var(--ln)]">
+              {stats.hackathonStages.map((s) => (
+                <div
+                  key={s.id}
+                  className="py-2 flex items-center justify-between text-[14px]"
+                >
+                  <span className="inline-flex items-center gap-2 text-[var(--tx2)]">
+                    <span className={`w-2 h-2 rounded-full ${STATUS_COLORS[s.color].dot}`} />
+                    {s.name}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--tx)]">
+                    {s.count}
+                  </span>
+                </div>
+              ))}
+              {stats.archivedHackathonsCount > 0 && (
+                <div className="pt-2.5 flex items-center justify-between text-[12.5px] text-[var(--tx3)]">
+                  <span>Archived / Closed</span>
+                  <span className="font-mono tabular-nums">{stats.archivedHackathonsCount}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

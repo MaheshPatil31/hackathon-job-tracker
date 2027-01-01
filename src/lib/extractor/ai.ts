@@ -17,18 +17,44 @@ interface AIEnrichmentShape {
   tags?: string[];
   description?: string;
   requirements?: string[];
+  pitch_url?: string;
+  team_members?: string;
+  outcome?: string;
+  submission_url?: string;
+  suggested_status?: string | null;
 }
 
+const VALID_HACKATHON_STATUSES = new Set([
+  "Interested",
+  "Applied",
+  "Pitch Submitted",
+  "Selected",
+  "In Hackathon",
+  "Won",
+  "Not Selected",
+  "Lost",
+]);
+
+const VALID_JOB_STATUSES = new Set([
+  "Saved",
+  "Applied",
+  "Assessment / OA",
+  "Interview",
+  "Offer Letter",
+  "Rejected",
+]);
+
 function buildPrompt(pageText: string, partial: ExtractedPayload): string {
-  return `You extract structured details about a hackathon or a job/internship posting from webpage text.
+  const isPastedText = partial.extraction_source === "text";
+  return `You extract structured details about a hackathon or a job/internship posting from webpage or pasted email/portal text.
 Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
 {
   "type": "hackathon" | "job",
   "title": "concise title of hackathon or job role",
   "organization": "company or hackathon host/organizer",
-  "deadline": "YYYY-MM-DD or null (application/submission/registration deadline)",
-  "event_start": "YYYY-MM-DD or null (hackathon start date or job start date)",
-  "event_end": "YYYY-MM-DD or null (hackathon end date)",
+  "deadline": "YYYY-MM-DD or null — For hackathons: earliest upcoming pitch/PPT/submission/registration deadline. For jobs: MUST be null UNLESS there is an explicit Online Assessment (OA), coding test, or interview date (NEVER put job-board listing expiry dates here)",
+  "event_start": "YYYY-MM-DD or null (hackathon start date; null for jobs unless start date explicitly given)",
+  "event_end": "YYYY-MM-DD or null (hackathon end date; null for jobs)",
   "location": "city/country or Online/Remote",
   "mode": "Remote" | "Hybrid" | "In-Person" | "",
   "compensation": "prize pool for hackathon OR salary/stipend range for job",
@@ -37,11 +63,17 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
   "eligibility": "who can apply / experience requirement",
   "tags": ["up to 8 concise tech stack, domain, or theme tags"],
   "description": "2-4 sentence clean summary of the opportunity",
-  "requirements": ["up to 6 concise key requirements, qualifications, or judging criteria"]
+  "requirements": ["up to 6 concise key requirements, judging criteria, or multi-round hackathon milestones (e.g. Round 1 Pitch/PPT, Shortlisting, Finale)"],
+  "pitch_url": "pitch deck / PPT / slides URL if explicitly present in text, otherwise empty string",
+  "submission_url": "GitHub repo or project submission URL if explicitly present in text, otherwise empty string",
+  "team_members": "personal team name or teammates if explicitly present in text, otherwise empty string",
+  "outcome": "hackathon placement/award (e.g. 1st Place, Top 10 Finalist) ONLY if explicitly stated for the user, otherwise empty string",
+  "suggested_status": "${isPastedText ? "Only if the text is clearly a personal status update/email/confirmation, pick one of [Interested, Applied, Pitch Submitted, Selected, In Hackathon, Won, Not Selected, Lost] for hackathon OR [Saved, Applied, Assessment / OA, Interview, Offer Letter, Rejected] for job; otherwise null" : "Always null for public listing URLs"}"
 }
 
 URL: ${partial.url || "(pasted text)"}
 Platform: ${partial.platform || "Unknown"}
+Source: ${isPastedText ? "Pasted text / email / notes" : "Public webpage URL"}
 Preliminary scraped values (improve or fill blanks, keep accurate values):
 ${JSON.stringify({
   type: partial.type,
@@ -263,15 +295,41 @@ export async function enrichWithAI(
         ? ai.requirements.map((r) => cleanWhitespace(String(r))).filter(Boolean).slice(0, 8)
         : partial.requirements;
 
+    const resolvedType: EntryType =
+      ai.type === "hackathon" || ai.type === "job" ? ai.type : partial.type;
+    const isPastedText = partial.extraction_source === "text";
+    const validStatusSet =
+      resolvedType === "hackathon" ? VALID_HACKATHON_STATUSES : VALID_JOB_STATUSES;
+    const rawSuggested =
+      isPastedText && typeof ai.suggested_status === "string"
+        ? cleanWhitespace(ai.suggested_status)
+        : "";
+    const suggestedStatus =
+      (rawSuggested && validStatusSet.has(rawSuggested) ? rawSuggested : undefined) ??
+      partial.suggested_status;
+
+    const safeUrl = (val?: string) =>
+      val && /^https?:\/\//i.test(val.trim()) ? val.trim() : "";
+
     return {
       ...partial,
-      type: ai.type === "hackathon" || ai.type === "job" ? ai.type : partial.type,
+      type: resolvedType,
       confidence: Math.max(partial.confidence, 0.92),
       title: ai.title ? cleanWhitespace(ai.title) : partial.title,
       organization: ai.organization ? cleanWhitespace(ai.organization) : partial.organization,
-      deadline: tryParseIsoDate(ai.deadline) ?? partial.deadline,
-      event_start: tryParseIsoDate(ai.event_start) ?? partial.event_start,
-      event_end: tryParseIsoDate(ai.event_end) ?? partial.event_end,
+      // On public job URLs, keep deadline null unless heuristic/AI explicitly found an OA/interview date
+      deadline:
+        resolvedType === "job" && !isPastedText
+          ? partial.deadline
+          : (tryParseIsoDate(ai.deadline) ?? partial.deadline),
+      event_start:
+        resolvedType === "job"
+          ? null
+          : (tryParseIsoDate(ai.event_start) ?? partial.event_start),
+      event_end:
+        resolvedType === "job"
+          ? null
+          : (tryParseIsoDate(ai.event_end) ?? partial.event_end),
       location: ai.location ? cleanWhitespace(ai.location) : partial.location,
       mode: ai.mode ? cleanWhitespace(ai.mode) : partial.mode,
       compensation: ai.compensation ? cleanWhitespace(ai.compensation) : partial.compensation,
@@ -281,7 +339,12 @@ export async function enrichWithAI(
       tags: mergedTags,
       description: ai.description ? cleanWhitespace(ai.description).slice(0, 900) : partial.description,
       requirements: mergedReqs,
-      extraction_source: partial.extraction_source === "text" ? "text+ai" : "scraper+ai",
+      pitch_url: safeUrl(ai.pitch_url) || partial.pitch_url || "",
+      submission_url: safeUrl(ai.submission_url) || partial.submission_url || "",
+      team_members: ai.team_members ? cleanWhitespace(ai.team_members) : (partial.team_members || ""),
+      outcome: ai.outcome ? cleanWhitespace(ai.outcome) : (partial.outcome || ""),
+      suggested_status: suggestedStatus,
+      extraction_source: isPastedText ? "text+ai" : "scraper+ai",
     };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : "AI enrichment failed";

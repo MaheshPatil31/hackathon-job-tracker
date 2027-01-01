@@ -90,7 +90,7 @@ if (-not $csc) { throw "Could not locate Windows C# compiler (csc.exe)." }
 & $csc /nologo /target:winexe /optimize+ /platform:x64 `
   "/out:$exePath" `
   "/win32icon:$icoPath" `
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
   "/r:$wvCoreDll" "/r:$wvWinFormsDll" `
   $csPath
 

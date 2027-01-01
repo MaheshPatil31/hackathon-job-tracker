@@ -131,7 +131,7 @@ async function tryGreenhouseApi(url: URL): Promise<ScrapeResult | null> {
   const { text, bullets } = htmlToPlainText(data.content ?? "");
   const { mode } = extractModeAndLocation(`${data.location?.name ?? ""} ${text}`);
   const compensation = extractCompensationFromText(text, "job");
-  const { deadline } = extractDatesFromText(text);
+  const { deadline } = extractDatesFromText(text, "job");
 
   return {
     pageText: `${data.title ?? ""}\n${data.company_name ?? board}\n${data.location?.name ?? ""}\n${text}`,
@@ -234,7 +234,7 @@ async function tryLeverApi(url: URL): Promise<ScrapeResult | null> {
       organization: toTitleCase(company),
       url: data.hostedUrl || url.href,
       platform: "Lever",
-      deadline: extractDatesFromText(fullText).deadline,
+      deadline: extractDatesFromText(fullText, "job").deadline,
       event_start: null,
       event_end: null,
       location: cleanWhitespace(data.categories?.location ?? data.categories?.allLocations?.[0] ?? ""),
@@ -285,6 +285,12 @@ async function tryUnstopApi(url: URL): Promise<ScrapeResult | null> {
         city?: string;
         details?: string;
         prizes?: Array<{ cash?: number; currency?: string; others?: string }>;
+        rounds?: Array<{
+          title?: string;
+          start_date?: string;
+          end_date?: string;
+          description?: string;
+        }>;
         jobDetail?: {
           locations?: string[];
           min_salary?: number;
@@ -338,8 +344,34 @@ async function tryUnstopApi(url: URL): Promise<ScrapeResult | null> {
     (c.filters ?? []).map((f) => f.name).filter((x): x is string => Boolean(x))
   );
 
+  // Extract multi-round hackathon timeline (e.g. Pitch/PPT Round -> Shortlist -> Finale)
+  const roundHighlights: string[] = [];
+  let pitchRoundDeadline: string | null = null;
+  if (!isJob && Array.isArray(c.rounds)) {
+    for (const r of c.rounds) {
+      const rTitle = cleanWhitespace(r.title ?? "");
+      const rStart = tryParseIsoDate(r.start_date);
+      const rEnd = tryParseIsoDate(r.end_date);
+      if (rTitle) {
+        const datePart = rStart && rEnd && rStart !== rEnd
+          ? `${rStart} → ${rEnd}`
+          : rEnd || rStart || "";
+        roundHighlights.push(datePart ? `${rTitle}: ${datePart}` : rTitle);
+      }
+      if (!pitchRoundDeadline && rEnd && /pitch|ppt|idea|submission|round\s*1/i.test(rTitle)) {
+        pitchRoundDeadline = rEnd;
+      }
+    }
+  }
+
+  const mergedRequirements = extractBulletHighlights([...roundHighlights, ...bullets]);
+  const hackathonDeadline =
+    tryParseIsoDate(c.regnRequirements?.end_regn_dt) ??
+    pitchRoundDeadline ??
+    tryParseIsoDate(c.end_date);
+
   return {
-    pageText: `${c.title}\n${c.organisation?.name ?? ""}\n${text}`,
+    pageText: `${c.title}\n${c.organisation?.name ?? ""}\n${roundHighlights.join("\n")}\n${text}`,
     payload: {
       type: isJob ? "job" : "hackathon",
       confidence: 0.96,
@@ -347,9 +379,10 @@ async function tryUnstopApi(url: URL): Promise<ScrapeResult | null> {
       organization: cleanWhitespace(c.organisation?.name ?? ""),
       url: url.href,
       platform: "Unstop",
-      deadline: tryParseIsoDate(c.regnRequirements?.end_regn_dt) ?? tryParseIsoDate(c.end_date),
-      event_start: tryParseIsoDate(c.start_date),
-      event_end: tryParseIsoDate(c.end_date),
+      // For jobs, don't treat generic listing end dates as OA/Interview deadlines
+      deadline: isJob ? extractDatesFromText(text, "job").deadline : hackathonDeadline,
+      event_start: isJob ? null : tryParseIsoDate(c.start_date),
+      event_end: isJob ? null : tryParseIsoDate(c.end_date),
       location,
       mode,
       compensation,
@@ -358,10 +391,10 @@ async function tryUnstopApi(url: URL): Promise<ScrapeResult | null> {
       eligibility: cleanWhitespace(c.regnRequirements?.eligibility ?? ""),
       tags,
       description: text.slice(0, 700),
-      requirements: bullets,
+      requirements: mergedRequirements,
       logo_url: c.organisation?.logoUrl2 ?? "",
       extraction_source: "scraper",
-      raw_metadata: { unstop_id: compId },
+      raw_metadata: { unstop_id: compId, rounds_count: roundHighlights.length },
     },
   };
 }
@@ -789,7 +822,7 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
     text: combinedSourceText,
   });
 
-  const textDates = extractDatesFromText(combinedSourceText.slice(0, 14000));
+  const textDates = extractDatesFromText(combinedSourceText.slice(0, 14000), classified.type);
   const textLoc = extractModeAndLocation(combinedSourceText.slice(0, 10000));
   const textComp = extractCompensationFromText(combinedSourceText.slice(0, 14000), classified.type);
   const teamSize = extractTeamSize(combinedSourceText.slice(0, 12000));
@@ -840,9 +873,19 @@ export async function scrapeUrl(url: URL): Promise<ScrapeResult> {
       organization,
       url: url.href,
       platform: platform.name,
-      deadline: jsonLd.deadline ?? devpost.deadline ?? textDates.deadline,
-      event_start: jsonLd.event_start ?? devpost.event_start ?? textDates.event_start,
-      event_end: jsonLd.event_end ?? devpost.event_end ?? textDates.event_end,
+      // For jobs, ignore JSON-LD validThrough listing expiry dates; only keep explicit OA/interview dates
+      deadline:
+        classified.type === "job"
+          ? textDates.deadline
+          : (jsonLd.deadline ?? devpost.deadline ?? textDates.deadline),
+      event_start:
+        classified.type === "job"
+          ? null
+          : (jsonLd.event_start ?? devpost.event_start ?? textDates.event_start),
+      event_end:
+        classified.type === "job"
+          ? null
+          : (jsonLd.event_end ?? devpost.event_end ?? textDates.event_end),
       location: jsonLd.location || devpost.location || textLoc.location,
       mode: jsonLd.mode || textLoc.mode,
       compensation: jsonLd.compensation || devpost.compensation || textComp,

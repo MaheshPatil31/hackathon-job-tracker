@@ -4,8 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ExtractedPayload } from "@/lib/types";
-import { getCountdown } from "@/lib/ui-utils";
+import { getCountdown, isEntryArchived } from "@/lib/ui-utils";
 import { CommandPalette } from "./CommandPalette";
+import { EmailUpdateModal } from "./EmailUpdateModal";
 import { EntryDetailDrawer } from "./EntryDetailDrawer";
 import { EntryPreviewModal } from "./EntryPreviewModal";
 import { useTracker } from "./TrackerProvider";
@@ -63,13 +64,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [urlBarOpen]);
 
   const counts = useMemo(() => {
-    const terminalSet = new Set(
-      statuses.filter((s) => s.is_terminal).map((s) => `${s.type}:${s.name}`)
-    );
-    const hackathons = entries.filter((e) => e.type === "hackathon").length;
-    const jobs = entries.filter((e) => e.type === "job").length;
+    const hackathons = entries.filter(
+      (e) => e.type === "hackathon" && !isEntryArchived(e, statuses)
+    ).length;
+    const jobs = entries.filter(
+      (e) => e.type === "job" && !isEntryArchived(e, statuses)
+    ).length;
     const dueSoon = entries.filter((e) => {
-      if (!e.deadline || terminalSet.has(`${e.type}:${e.status}`)) return false;
+      if (!e.deadline || isEntryArchived(e, statuses)) return false;
       const cd = getCountdown(e.deadline);
       return cd.daysDiff !== null && cd.daysDiff <= 7;
     }).length;
@@ -131,8 +133,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       count: null as number | null,
     },
   ];
-
-  const isOverview = pathname === "/";
 
   return (
     <div className="h-screen w-full overflow-hidden flex flex-col bg-[var(--bg)] text-[var(--tx)] relative">
@@ -281,12 +281,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Full-Bleed Main Content */}
-      <main
-        className={`flex-1 min-h-0 flex flex-col overflow-hidden pb-14 md:pb-0 ${
-          isOverview ? "" : "pt-18"
-        }`}
-      >
+      {/* Full-Bleed Main Content (consistent top clearance on every route) */}
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden pt-18 pb-14 md:pb-0">
         {children}
       </main>
 
@@ -294,10 +290,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         open={previewOpen}
         initialData={previewData}
         editingEntry={editingEntry}
+        existingEntries={entries}
         statuses={statuses}
         onClose={closeModal}
         onSaved={upsertEntry}
       />
+
+      <EmailUpdateModal />
 
       <CommandPalette
         open={paletteOpen}

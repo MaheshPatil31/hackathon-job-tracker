@@ -254,7 +254,10 @@ export function extractOrganizerFromText(text: string): string {
 const MONTH_PATTERN =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 
-export function extractDatesFromText(text: string): {
+export function extractDatesFromText(
+  text: string,
+  type?: EntryType
+): {
   deadline: string | null;
   event_start: string | null;
   event_end: string | null;
@@ -265,11 +268,26 @@ export function extractDatesFromText(text: string): {
 
   const dateExpr = `(${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH_PATTERN}(?:,?\\s+\\d{4})|\\d{4}-\\d{2}-\\d{2})`;
 
-  const deadlineRe = new RegExp(
-    `(?:submission\\s+deadline|registration\\s+(?:ends|closes|deadline)|apply\\s+by|deadline|due\\s+(?:date|by)|closes\\s+on|ends\\s+on|last\\s+date)[^\\n.:;]{0,30}[:\\-\\s]+${dateExpr}`,
+  if (type === "job") {
+    // For jobs, only extract a deadline if it's an explicit OA / assessment / interview date —
+    // never treat generic job-listing expiry ("apply by" / "closes on") as an OA/interview date.
+    const jobEventRe = new RegExp(
+      `(?:online\\s+assessment|coding\\s+(?:test|challenge|assessment|round)|take[- ]home|assessment\\s+(?:due|deadline|expires|by)|oa\\s+(?:due|deadline|by|on)|interview\\s+(?:scheduled|date|on|slot))[^\\n.:;]{0,35}[:\\-\\s]+${dateExpr}`,
+      "i"
+    );
+    const jm = text.match(jobEventRe);
+    if (jm?.[1]) {
+      deadline = tryParseIsoDate(jm[1]);
+    }
+    return { deadline, event_start: null, event_end: null };
+  }
+
+  // For hackathons, prioritize explicit pitch/PPT/idea/round-1/submission deadlines
+  const pitchDeadlineRe = new RegExp(
+    `(?:(?:pitch|ppt|deck|idea|prototype|round\\s*1)\\s+(?:submission\\s+)?(?:deadline|due|ends|closes)|submission\\s+deadline|registration\\s+(?:ends|closes|deadline)|apply\\s+by|deadline|due\\s+(?:date|by)|closes\\s+on|ends\\s+on|last\\s+date)[^\\n.:;]{0,35}[:\\-\\s]+${dateExpr}`,
     "i"
   );
-  const dm = text.match(deadlineRe);
+  const dm = text.match(pitchDeadlineRe);
   if (dm?.[1]) {
     deadline = tryParseIsoDate(dm[1]);
   }
@@ -297,6 +315,142 @@ export function extractDatesFromText(text: string): {
   }
 
   return { deadline, event_start, event_end };
+}
+
+export function extractHackathonPersonalFields(text: string): {
+  pitch_url: string;
+  submission_url: string;
+  team_members: string;
+  outcome: string;
+} {
+  let pitch_url = "";
+  let submission_url = "";
+  let team_members = "";
+  let outcome = "";
+
+  // Pitch deck / PPT URL (labeled or known slide hosts)
+  const labeledPitch = text.match(
+    /(?:pitch\s*(?:deck)?|ppt|slides?|presentation)\s*(?:link|url)?\s*[:\-]?\s*(https?:\/\/[^\s<>)"']+)/i
+  );
+  if (labeledPitch?.[1]) {
+    pitch_url = labeledPitch[1].replace(/[.,;]+$/, "");
+  } else {
+    const hostPitch = text.match(
+      /(https?:\/\/(?:docs\.google\.com\/presentation|www\.canva\.com\/design|pitch\.com\/v|www\.figma\.com\/slides|slides\.com)\/[^\s<>)"']+)/i
+    );
+    if (hostPitch?.[1]) {
+      pitch_url = hostPitch[1].replace(/[.,;]+$/, "");
+    }
+  }
+
+  // Submission / GitHub repo URL
+  const labeledSub = text.match(
+    /(?:github|repo(?:sitory)?|submission|project\s*link|demo\s*link)\s*(?:link|url)?\s*[:\-]?\s*(https?:\/\/[^\s<>)"']+)/i
+  );
+  if (labeledSub?.[1]) {
+    submission_url = labeledSub[1].replace(/[.,;]+$/, "");
+  } else {
+    const ghRepo = text.match(/(https?:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
+    if (ghRepo?.[1]) {
+      submission_url = ghRepo[1].replace(/[.,;]+$/, "");
+    }
+  }
+
+  // Team name / members
+  const teamMatch = text.match(
+    /(?:team\s*(?:name|members?)|teammates?|built\s+with)\s*[:\-]\s*([^\r\n|]{2,110})/i
+  );
+  if (teamMatch?.[1]) {
+    team_members = cleanWhitespace(teamMatch[1]).slice(0, 100);
+  }
+
+  // Outcome / placement (only explicit result statements)
+  const outcomeMatch = text.match(
+    /(?:result|outcome|placement|award|won)\s*[:\-]\s*([^\r\n|]{2,80})/i
+  ) ?? text.match(
+    /\b((?:1st|2nd|3rd|first|second|third)\s+place(?:\s+winner)?|grand\s+prize\s+winner|runner[- ]?up|top\s+\d+\s+finalist|honorable\s+mention|best\s+[a-z0-9/& ]{2,25}\s+(?:track|hack|prize))\b/i
+  );
+  if (outcomeMatch?.[1]) {
+    outcome = cleanWhitespace(outcomeMatch[1]).slice(0, 80);
+  }
+
+  return { pitch_url, submission_url, team_members, outcome };
+}
+
+export function inferSuggestedStatus(
+  text: string,
+  type: EntryType,
+  isPastedText: boolean
+): string | undefined {
+  // Only infer workflow status from pasted personal/email/portal text, never from public listing pages
+  if (!isPastedText) return undefined;
+  const lower = text.toLowerCase();
+
+  if (type === "job") {
+    if (
+      /\b(pleased to offer|excited to offer|formal offer|offer letter|extend an offer|congratulations on your offer)\b/.test(
+        lower
+      )
+    ) {
+      return "Offer Letter";
+    }
+    if (
+      /\b(will not be moving forward|not moving forward|decided not to proceed|regret to inform|pursuing other candidates|not selected for this role|position has been filled|application was not successful|unable to offer you)\b/.test(
+        lower
+      )
+    ) {
+      return "Rejected";
+    }
+    if (
+      /\b(invite you to (?:an? )?interview|interview invitation|schedule your interview|technical interview|hiring manager (?:call|interview)|final round interview)\b/.test(
+        lower
+      )
+    ) {
+      return "Interview";
+    }
+    if (
+      /\b(online assessment|coding assessment|take[- ]home (?:assignment|challenge)|complete (?:the|your) assessment|hackerrank|codesignal|codility|karat)\b/.test(
+        lower
+      )
+    ) {
+      return "Assessment / OA";
+    }
+    return undefined;
+  }
+
+  // Hackathons
+  if (
+    /\b(congratulations[,!]?\s+(?:you|your\s+team)\s+(?:have\s+)?won|won\s+(?:1st|2nd|3rd|first|second|third)\s+place|declared\s+(?:the\s+)?winner|grand\s+prize\s+winner|(?:result|outcome|placement|award)\s*[:\-]\s*(?:1st|2nd|3rd|first|second|third|winner|runner[- ]?up))\b/.test(
+      lower
+    )
+  ) {
+    return "Won";
+  }
+  if (
+    /\b(not\s+shortlisted|not\s+selected\s+for|unfortunately\s+your\s+team\s+was\s+not|did\s+not\s+make\s+it\s+to\s+the\s+(?:next\s+round|finals)|could\s+not\s+shortlist)\b/.test(
+      lower
+    )
+  ) {
+    return "Not Selected";
+  }
+  if (/\b(did\s+not\s+win|didn'?t\s+win|better\s+luck\s+next\s+time)\b/.test(lower)) {
+    return "Lost";
+  }
+  if (
+    /\b((?:have|has)\s+been\s+shortlisted|you'?re\s+shortlisted|team\s+is\s+shortlisted|congratulations[!.,]?\s+(?:you|your\s+team)\s+(?:have|has)\s+been\s+selected|selected\s+for\s+(?:the\s+)?(?:offline|finale|final\s+round|hackathon|round\s*2)|qualified\s+for\s+the\s+final)\b/.test(
+      lower
+    )
+  ) {
+    return "Selected";
+  }
+  if (
+    /\b(pitch\s+(?:deck\s+)?submitted|ppt\s+submitted|idea\s+submission\s+received|thank\s+you\s+for\s+submitting\s+your\s+(?:pitch|ppt|idea))\b/.test(
+      lower
+    )
+  ) {
+    return "Pitch Submitted";
+  }
+  return undefined;
 }
 
 export function extractCompensationFromText(text: string, type: EntryType): string {

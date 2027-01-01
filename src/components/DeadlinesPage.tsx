@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import type { TrackerEntry } from "@/lib/types";
-import { countdownBadgeClass, getCountdown, STATUS_COLORS } from "@/lib/ui-utils";
+import { countdownBadgeClass, getCountdown, isEntryArchived, STATUS_COLORS } from "@/lib/ui-utils";
 import { useTracker } from "./TrackerProvider";
 
 type TypeFilter = "all" | "hackathon" | "job";
@@ -21,38 +21,33 @@ export function DeadlinesPage() {
   const { entries, statuses, loading, openManualModal, openInspectDrawer } = useTracker();
   const [view, setView] = useState<ScheduleView>("agenda");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [showTerminal, setShowTerminal] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   const [today] = useState(() => new Date());
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
   const [selectedDay, setSelectedDay] = useState<string>(toDateKey(today));
 
-  const terminalSet = useMemo(
-    () => new Set(statuses.filter((s) => s.is_terminal).map((s) => `${s.type}:${s.name}`)),
-    [statuses]
-  );
-
   const filteredWithDeadlines = useMemo(() => {
     return entries
       .filter((e) => {
         if (!e.deadline) return false;
         if (typeFilter !== "all" && e.type !== typeFilter) return false;
-        if (!showTerminal && terminalSet.has(`${e.type}:${e.status}`)) return false;
+        if (!showArchived && isEntryArchived(e, statuses)) return false;
         return true;
       })
       .map((entry) => ({ entry, countdown: getCountdown(entry.deadline) }))
       .sort((a, b) => (a.countdown.daysDiff ?? 9999) - (b.countdown.daysDiff ?? 9999));
-  }, [entries, typeFilter, showTerminal, terminalSet]);
+  }, [entries, typeFilter, showArchived, statuses]);
 
-  const noDeadlineCount = useMemo(() => {
+  const undatedHackathonsCount = useMemo(() => {
+    if (typeFilter === "job") return 0;
     return entries.filter((e) => {
-      if (e.deadline) return false;
-      if (typeFilter !== "all" && e.type !== typeFilter) return false;
-      if (!showTerminal && terminalSet.has(`${e.type}:${e.status}`)) return false;
+      if (e.type !== "hackathon" || e.deadline) return false;
+      if (!showArchived && isEntryArchived(e, statuses)) return false;
       return true;
     }).length;
-  }, [entries, typeFilter, showTerminal, terminalSet]);
+  }, [entries, typeFilter, showArchived, statuses]);
 
   const buckets = useMemo(() => {
     const overdue: typeof filteredWithDeadlines = [];
@@ -182,11 +177,11 @@ export function DeadlinesPage() {
         {/* Razor-Beam Obsidian Header */}
         <div className="ob-sh pb-8 border-b border-[var(--ln2)] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <div className="ob-mono text-[var(--accent-text)] mb-3">
+            <div className="ob-mono text-[var(--accent-text)] mb-3 tabular-nums">
               {filteredWithDeadlines.length} Scheduled
-              {noDeadlineCount > 0 ? `  /  ${noDeadlineCount} Without Date` : ""}
+              {undatedHackathonsCount > 0 ? `  /  ${undatedHackathonsCount} Undated Hackathons` : ""}
             </div>
-            <h1 className="ob-display text-[clamp(48px,7vw,92px)] text-[var(--tx)] leading-[0.88]">
+            <h1 className="ob-display text-[clamp(44px,6.2vw,84px)] text-[var(--tx)] leading-[0.88]">
               Deadlines{" "}
               <span className="ob-display-wide text-[0.75em] text-[var(--tx2)]">
                 &amp; Schedule
@@ -221,14 +216,14 @@ export function DeadlinesPage() {
 
             <button
               type="button"
-              onClick={() => setShowTerminal((v) => !v)}
+              onClick={() => setShowArchived((v) => !v)}
               className={`px-3.5 py-2.5 border text-[12px] font-bold uppercase tracking-[0.04em] transition cursor-pointer ${
-                showTerminal
+                showArchived
                   ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent-text)]"
                   : "border-[var(--ln2)] bg-[var(--sf1)] text-[var(--tx2)] hover:text-[var(--tx)]"
               }`}
             >
-              {showTerminal ? "Showing Closed" : "Include Closed"}
+              {showArchived ? "Showing Archived" : "Include Archived"}
             </button>
 
             {/* Agenda / Calendar Switcher */}

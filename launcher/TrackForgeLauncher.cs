@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -10,6 +12,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
@@ -141,14 +144,16 @@ namespace TrackForgeLauncher
     {
         private readonly string _userDataFolder;
         private readonly Func<bool> _isShuttingDown;
+        private readonly Action<string> _onWebMessage;
         private WebView2 _webView;
         private string _targetUrl;
         private bool _initialized;
 
-        public TrackForgeWindow(Icon appIcon, string userDataFolder, Func<bool> isShuttingDown)
+        public TrackForgeWindow(Icon appIcon, string userDataFolder, Func<bool> isShuttingDown, Action<string> onWebMessage)
         {
             _userDataFolder = userDataFolder;
             _isShuttingDown = isShuttingDown;
+            _onWebMessage = onWebMessage;
 
             Text = "TrackForge — Hackathon & Job Tracker";
             Icon = appIcon ?? SystemIcons.Application;
@@ -290,6 +295,19 @@ namespace TrackForgeLauncher
                     }
                 };
 
+                core.WebMessageReceived += (s, args) =>
+                {
+                    try
+                    {
+                        string msg = args.TryGetWebMessageAsString();
+                        if (!string.IsNullOrEmpty(msg) && _onWebMessage != null)
+                        {
+                            _onWebMessage(msg);
+                        }
+                    }
+                    catch { }
+                };
+
                 if (!string.IsNullOrEmpty(_targetUrl))
                 {
                     core.Navigate(_targetUrl);
@@ -358,6 +376,7 @@ namespace TrackForgeLauncher
         private readonly string _webViewProfileDir;
         private readonly string _logPath;
         private readonly string _portFile;
+        private readonly string _notifiedFile;
 
         private NotifyIcon _trayIcon;
         private TrackForgeWindow _mainWindow;
@@ -365,6 +384,9 @@ namespace TrackForgeLauncher
         private int _port;
         private volatile bool _shuttingDown;
         private Thread _ipcThread;
+        private System.Windows.Forms.Timer _reminderTimer;
+        private string _lastReminderUrl;
+        private bool _firstReminderDone;
 
         public TrackForgeContext()
         {
@@ -382,6 +404,7 @@ namespace TrackForgeLauncher
             _webViewProfileDir = Path.Combine(_localStateDir, "WebView2Profile");
             _logPath = Path.Combine(_localStateDir, "server.log");
             _portFile = Path.Combine(_localStateDir, "active-port.txt");
+            _notifiedFile = Path.Combine(_localStateDir, "notified-reminders.txt");
         }
 
         public bool Start()
@@ -423,12 +446,25 @@ namespace TrackForgeLauncher
                 return false;
             }
 
-            _mainWindow = new TrackForgeWindow(appIcon, _webViewProfileDir, () => _shuttingDown);
+            _mainWindow = new TrackForgeWindow(appIcon, _webViewProfileDir, () => _shuttingDown, HandleWebMessage);
             _mainWindow.NavigateTo("http://127.0.0.1:" + _port);
 
             StartIpcListener();
+            StartReminderPolling();
             _mainWindow.ShowAndFocus();
             return true;
+        }
+
+        private void HandleWebMessage(string msg)
+        {
+            if (msg == "TEST_REMINDER")
+            {
+                SendTestReminder();
+            }
+            else if (msg == "CHECK_REMINDERS")
+            {
+                CheckRemindersAsync(true);
+            }
         }
 
         private static Icon ExtractAppIcon()
@@ -468,6 +504,12 @@ namespace TrackForgeLauncher
             shortcutsMenu.DropDownItems.Add(createShortcutsItem);
             shortcutsMenu.DropDownItems.Add(removeShortcutsItem);
 
+            var checkRemindersItem = new ToolStripMenuItem("Check Deadlines Now");
+            checkRemindersItem.Click += (s, e) => CheckRemindersAsync(true);
+
+            var testReminderItem = new ToolStripMenuItem("Send Test Reminder");
+            testReminderItem.Click += (s, e) => SendTestReminder();
+
             var restartItem = new ToolStripMenuItem("Restart Local Server");
             restartItem.Click += (s, e) => RestartServer();
 
@@ -477,6 +519,9 @@ namespace TrackForgeLauncher
             menu.Items.Add(openItem);
             menu.Items.Add(browserItem);
             menu.Items.Add(dataItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(checkRemindersItem);
+            menu.Items.Add(testReminderItem);
             if (!IsRunningPackagedMsix())
             {
                 menu.Items.Add(shortcutsMenu);
@@ -494,6 +539,234 @@ namespace TrackForgeLauncher
             };
 
             _trayIcon.DoubleClick += (s, e) => FocusMainWindow();
+            _trayIcon.BalloonTipClicked += (s, e) => OpenLastReminderTarget();
+        }
+
+        private void StartReminderPolling()
+        {
+            _reminderTimer = new System.Windows.Forms.Timer();
+            // First check 12s after startup, then every 4 hours
+            _reminderTimer.Interval = 12000;
+            _reminderTimer.Tick += (s, e) =>
+            {
+                if (!_firstReminderDone)
+                {
+                    _firstReminderDone = true;
+                    _reminderTimer.Interval = 4 * 60 * 60 * 1000;
+                }
+                CheckRemindersAsync(false);
+            };
+            _reminderTimer.Start();
+        }
+
+        private void SendTestReminder()
+        {
+            _lastReminderUrl = "http://127.0.0.1:" + _port + "/deadlines";
+            ShowTrayBalloon(
+                "TrackForge Reminders Active",
+                "You'll be alerted here when hackathon deadlines or job OAs/interviews are due. Click to open Deadlines.",
+                ToolTipIcon.Info
+            );
+        }
+
+        private void CheckRemindersAsync(bool manualTrigger)
+        {
+            if (_shuttingDown || _port <= 0) return;
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    string url = "http://127.0.0.1:" + _port + "/api/reminders";
+                    var req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Method = "GET";
+                    req.Timeout = 5000;
+
+                    string json;
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        json = reader.ReadToEnd();
+                    }
+
+                    var serializer = new JavaScriptSerializer();
+                    var root = serializer.DeserializeObject(json) as Dictionary<string, object>;
+                    if (root == null) return;
+
+                    bool enabled = true;
+                    if (root.ContainsKey("settings") && root["settings"] is Dictionary<string, object>)
+                    {
+                        var settings = (Dictionary<string, object>)root["settings"];
+                        if (settings.ContainsKey("enabled") && settings["enabled"] is bool)
+                        {
+                            enabled = (bool)settings["enabled"];
+                        }
+                    }
+
+                    if (!enabled && !manualTrigger) return;
+
+                    var rawList = root.ContainsKey("reminders") ? root["reminders"] as object[] : null;
+                    if (rawList == null || rawList.Length == 0)
+                    {
+                        if (manualTrigger)
+                        {
+                            _lastReminderUrl = "http://127.0.0.1:" + _port + "/deadlines";
+                            ShowTrayBalloon(
+                                "TrackForge — All Clear",
+                                "No active hackathon deadlines or job OA/interviews due inside your alert window.",
+                                ToolTipIcon.Info
+                            );
+                        }
+                        return;
+                    }
+
+                    string todayKey = DateTime.Now.ToString("yyyy-MM-dd");
+                    HashSet<string> alreadyNotified = LoadNotifiedKeys(todayKey);
+                    var freshItems = new List<Dictionary<string, object>>();
+
+                    foreach (object itemObj in rawList)
+                    {
+                        var item = itemObj as Dictionary<string, object>;
+                        if (item == null) continue;
+                        string entryId = item.ContainsKey("entryId") ? Convert.ToString(item["entryId"]) : "";
+                        if (string.IsNullOrEmpty(entryId)) continue;
+                        if (manualTrigger || !alreadyNotified.Contains(entryId))
+                        {
+                            freshItems.Add(item);
+                        }
+                    }
+
+                    if (freshItems.Count == 0) return;
+
+                    if (freshItems.Count == 1)
+                    {
+                        var first = freshItems[0];
+                        string entryId = Convert.ToString(first["entryId"]);
+                        string title = Convert.ToString(first["title"]);
+                        string urgency = Convert.ToString(first["urgencyLabel"]);
+                        string entryType = Convert.ToString(first["type"]);
+                        string prefix = entryType == "job" ? "Job OA / Interview" : "Hackathon Deadline";
+
+                        _lastReminderUrl = "http://127.0.0.1:" + _port + "/entries/" + entryId;
+                        ShowTrayBalloon(
+                            prefix + " — " + urgency,
+                            title + " (click to open)",
+                            ToolTipIcon.Info
+                        );
+                    }
+                    else
+                    {
+                        var first = freshItems[0];
+                        string firstTitle = Convert.ToString(first["title"]);
+                        string firstUrgency = Convert.ToString(first["urgencyLabel"]);
+
+                        _lastReminderUrl = "http://127.0.0.1:" + _port + "/deadlines";
+                        ShowTrayBalloon(
+                            "TrackForge — " + freshItems.Count + " Upcoming Deadlines",
+                            firstTitle + " (" + firstUrgency + ") + " + (freshItems.Count - 1) + " more. Click to view schedule.",
+                            ToolTipIcon.Info
+                        );
+                    }
+
+                    foreach (var item in freshItems)
+                    {
+                        string entryId = Convert.ToString(item["entryId"]);
+                        if (!string.IsNullOrEmpty(entryId))
+                        {
+                            alreadyNotified.Add(entryId);
+                        }
+                    }
+                    SaveNotifiedKeys(todayKey, alreadyNotified);
+                }
+                catch { }
+            });
+        }
+
+        private HashSet<string> LoadNotifiedKeys(string todayKey)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(_notifiedFile)) return set;
+                foreach (string line in File.ReadAllLines(_notifiedFile))
+                {
+                    int sep = line.IndexOf('|');
+                    if (sep <= 0) continue;
+                    string day = line.Substring(0, sep);
+                    string id = line.Substring(sep + 1).Trim();
+                    if (day == todayKey && !string.IsNullOrEmpty(id))
+                    {
+                        set.Add(id);
+                    }
+                }
+            }
+            catch { }
+            return set;
+        }
+
+        private void SaveNotifiedKeys(string todayKey, HashSet<string> ids)
+        {
+            try
+            {
+                var lines = new List<string>();
+                foreach (string id in ids)
+                {
+                    lines.Add(todayKey + "|" + id);
+                }
+                File.WriteAllLines(_notifiedFile, lines.ToArray());
+            }
+            catch { }
+        }
+
+        private void ShowTrayBalloon(string title, string body, ToolTipIcon icon)
+        {
+            if (_trayIcon == null || _shuttingDown) return;
+            Action show = () =>
+            {
+                try
+                {
+                    if (_trayIcon != null)
+                    {
+                        _trayIcon.BalloonTipTitle = title;
+                        _trayIcon.BalloonTipText = body;
+                        _trayIcon.BalloonTipIcon = icon;
+                        _trayIcon.ShowBalloonTip(8000);
+                    }
+                }
+                catch { }
+            };
+
+            if (_mainWindow != null && !_mainWindow.IsDisposed && _mainWindow.InvokeRequired)
+            {
+                try { _mainWindow.BeginInvoke(show); } catch { }
+            }
+            else
+            {
+                show();
+            }
+        }
+
+        private void OpenLastReminderTarget()
+        {
+            if (_mainWindow == null || _mainWindow.IsDisposed) return;
+            string target = string.IsNullOrEmpty(_lastReminderUrl)
+                ? "http://127.0.0.1:" + _port + "/deadlines"
+                : _lastReminderUrl;
+
+            Action go = () =>
+            {
+                _mainWindow.NavigateTo(target);
+                _mainWindow.ShowAndFocus();
+            };
+
+            if (_mainWindow.InvokeRequired)
+            {
+                try { _mainWindow.BeginInvoke(go); } catch { }
+            }
+            else
+            {
+                go();
+            }
         }
 
         private bool StartServerProcess(string nodeExe)
@@ -940,6 +1213,17 @@ namespace TrackForgeLauncher
         private void Cleanup()
         {
             _shuttingDown = true;
+
+            if (_reminderTimer != null)
+            {
+                try
+                {
+                    _reminderTimer.Stop();
+                    _reminderTimer.Dispose();
+                }
+                catch { }
+                _reminderTimer = null;
+            }
 
             if (_mainWindow != null && !_mainWindow.IsDisposed)
             {

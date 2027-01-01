@@ -21,6 +21,12 @@ export const StatusColorSchema = z.enum([
 ]);
 export type StatusColor = z.infer<typeof StatusColorSchema>;
 
+export interface StatusHistoryEvent {
+  status: string;
+  at: string;
+  note?: string;
+}
+
 export interface TrackerEntry {
   id: string;
   type: EntryType;
@@ -45,6 +51,12 @@ export interface TrackerEntry {
   requirements: string[];
   notes: string;
   submission_url: string;
+  pitch_url: string;
+  team_members: string;
+  outcome: string;
+  is_archived: boolean;
+  status_history: StatusHistoryEvent[];
+  last_followed_up_at: string | null;
   logo_url: string;
   extraction_source: ExtractionSource;
   raw_metadata: Record<string, unknown>;
@@ -59,6 +71,7 @@ export interface StatusColumn {
   color: StatusColor;
   position: number;
   is_terminal: boolean;
+  auto_archive: boolean;
 }
 
 export interface AISettings {
@@ -67,6 +80,25 @@ export interface AISettings {
   model: string;
   hasEnvGemini?: boolean;
   hasEnvOpenAI?: boolean;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  leadHours: 24 | 48 | 72;
+  includeOverdue: boolean;
+  staleJobDays: number;
+  staleHackathonDays: number;
+}
+
+export interface DueReminderItem {
+  entryId: string;
+  type: EntryType;
+  title: string;
+  organization: string;
+  status: string;
+  deadline: string;
+  daysDiff: number;
+  urgencyLabel: string;
 }
 
 export interface ExtractedPayload {
@@ -89,6 +121,11 @@ export interface ExtractedPayload {
   description: string;
   requirements: string[];
   logo_url: string;
+  pitch_url?: string;
+  team_members?: string;
+  outcome?: string;
+  submission_url?: string;
+  suggested_status?: string;
   extraction_source: ExtractionSource;
   warning?: string;
   raw_metadata: Record<string, unknown>;
@@ -117,6 +154,11 @@ export const CreateEntrySchema = z.object({
   requirements: z.array(z.string().trim().min(1)).optional().default([]),
   notes: z.string().trim().optional().default(""),
   submission_url: z.string().trim().optional().default(""),
+  pitch_url: z.string().trim().optional().default(""),
+  team_members: z.string().trim().optional().default(""),
+  outcome: z.string().trim().optional().default(""),
+  is_archived: z.boolean().optional().default(false),
+  last_followed_up_at: z.string().trim().nullable().optional().default(null),
   logo_url: z.string().trim().optional().default(""),
   extraction_source: ExtractionSourceSchema.optional().default("manual"),
   raw_metadata: z.record(z.string(), z.unknown()).optional().default({}),
@@ -145,6 +187,11 @@ export const UpdateEntrySchema = z.object({
   requirements: z.array(z.string().trim().min(1)).optional(),
   notes: z.string().trim().optional(),
   submission_url: z.string().trim().optional(),
+  pitch_url: z.string().trim().optional(),
+  team_members: z.string().trim().optional(),
+  outcome: z.string().trim().optional(),
+  is_archived: z.boolean().optional(),
+  last_followed_up_at: z.string().trim().nullable().optional(),
   logo_url: z.string().trim().optional(),
   extraction_source: ExtractionSourceSchema.optional(),
   raw_metadata: z.record(z.string(), z.unknown()).optional(),
@@ -155,6 +202,7 @@ export const CreateStatusSchema = z.object({
   name: z.string().trim().min(1, "Status name is required").max(40),
   color: StatusColorSchema.optional().default("slate"),
   is_terminal: z.boolean().optional().default(false),
+  auto_archive: z.boolean().optional().default(false),
 });
 
 export const UpdateStatusSchema = z.object({
@@ -162,4 +210,5 @@ export const UpdateStatusSchema = z.object({
   color: StatusColorSchema.optional(),
   position: z.number().int().min(0).optional(),
   is_terminal: z.boolean().optional(),
+  auto_archive: z.boolean().optional(),
 });

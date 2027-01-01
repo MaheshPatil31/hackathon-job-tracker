@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getCountdown } from "@/lib/ui-utils";
+import { getCountdown, getWaitingInfo } from "@/lib/ui-utils";
 import { SURFACE_TONES, useTheme } from "./ThemeProvider";
 import { useTracker } from "./TrackerProvider";
 
@@ -199,14 +199,25 @@ function CommandPaletteInner({
 
     const entryItems: CommandItem[] = entries.map((entry) => {
       const cd = getCountdown(entry.deadline);
+      const waiting = getWaitingInfo(entry.applied_at, entry.created_at);
+      const timeMeta =
+        entry.type === "job"
+          ? entry.deadline
+            ? ` · OA ${cd.shortLabel}`
+            : ` · ${waiting.shortLabel}`
+          : entry.deadline
+          ? ` · ${cd.shortLabel}`
+          : "";
       return {
         id: `entry-${entry.id}`,
         group: "Entries",
         label: entry.title,
-        subtitle: `${entry.organization || entry.platform || "Entry"} · ${entry.status}${
-          entry.deadline ? ` · ${cd.shortLabel}` : ""
-        }`,
-        badge: entry.type === "hackathon" ? "Hackathon" : "Job",
+        subtitle: `${entry.organization || entry.platform || "Entry"} · ${entry.status}${timeMeta}`,
+        badge: entry.is_archived
+          ? "Archived"
+          : entry.type === "hackathon"
+          ? "Hackathon"
+          : "Job",
         run: () => {
           onClose();
           if (onInspectEntry) {
@@ -309,10 +320,10 @@ function CommandPaletteInner({
                           type="button"
                           onMouseEnter={() => setActiveIndex(flatIdx)}
                           onClick={item.run}
-                          className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition cursor-pointer ${
                             isActive
-                              ? "bg-[var(--surface-subtle)] text-[var(--foreground)]"
-                              : "text-[var(--foreground)]/80 hover:bg-[var(--surface-subtle)]/60"
+                              ? "bg-[var(--sf2)] text-[var(--tx)] border-l-2 border-l-[var(--accent)]"
+                              : "text-[var(--tx)]/80 hover:bg-[var(--sf2)]/60 border-l-2 border-l-transparent"
                           }`}
                         >
                           <span className="min-w-0">
@@ -320,14 +331,14 @@ function CommandPaletteInner({
                               {item.label}
                             </span>
                             {item.subtitle && (
-                              <span className="block text-[11px] text-[var(--muted)] truncate">
+                              <span className="block text-[11px] text-[var(--tx2)] truncate">
                                 {item.subtitle}
                               </span>
                             )}
                           </span>
                           <span className="flex items-center gap-1.5 shrink-0">
                             {item.badge && (
-                              <span className="px-2 py-0.5 rounded-md border border-[var(--hairline)] text-[10px] font-mono text-[var(--muted)]">
+                              <span className="px-2 py-0.5 border border-[var(--ln2)] bg-[var(--bg)] text-[10px] font-mono uppercase text-[var(--tx2)]">
                                 {item.badge}
                               </span>
                             )}

@@ -1,4 +1,4 @@
-import type { Priority, StatusColor, TrackerEntry } from "./types";
+import type { EntryType, Priority, StatusColor, StatusColumn, TrackerEntry } from "./types";
 
 export const STATUS_COLORS: Record<
   StatusColor,
@@ -189,6 +189,173 @@ export function getCountdown(isoDate: string | null | undefined): CountdownInfo 
   };
 }
 
+export interface WaitingInfo {
+  label: string;
+  shortLabel: string;
+  daysWaiting: number;
+  formattedApplied: string;
+}
+
+export function getWaitingInfo(
+  appliedAt: string | null | undefined,
+  fallbackIso?: string
+): WaitingInfo {
+  const raw = (appliedAt || fallbackIso || "").slice(0, 10);
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return {
+      label: "Waiting",
+      shortLabel: "—",
+      daysWaiting: 0,
+      formattedApplied: "",
+    };
+  }
+
+  const [y, m, d] = raw.split("-").map(Number);
+  const appliedDay = new Date(y, m - 1, d);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysWaiting = Math.max(
+    0,
+    Math.round((todayStart.getTime() - appliedDay.getTime()) / (1000 * 60 * 60 * 24))
+  );
+
+  const formattedApplied = appliedDay.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: appliedDay.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
+  });
+
+  if (daysWaiting === 0) {
+    return {
+      label: "Applied today",
+      shortLabel: "Today",
+      daysWaiting: 0,
+      formattedApplied,
+    };
+  }
+  if (daysWaiting === 1) {
+    return {
+      label: "Waiting 1 day",
+      shortLabel: "1d waiting",
+      daysWaiting: 1,
+      formattedApplied,
+    };
+  }
+  return {
+    label: `Waiting ${daysWaiting} days`,
+    shortLabel: `${daysWaiting}d waiting`,
+    daysWaiting,
+    formattedApplied,
+  };
+}
+
+export function isEntryArchived(entry: TrackerEntry, statuses?: StatusColumn[]): boolean {
+  if (entry.is_archived) return true;
+  if (!statuses) return false;
+  const col = statuses.find((s) => s.type === entry.type && s.name === entry.status);
+  return Boolean(col?.auto_archive);
+}
+
+export interface StaleInfo {
+  isStale: boolean;
+  daysSinceActivity: number;
+  label: string;
+}
+
+export function getStaleInfo(
+  entry: TrackerEntry,
+  staleJobDays = 14,
+  staleHackathonDays = 10
+): StaleInfo {
+  if (entry.is_archived) {
+    return { isStale: false, daysSinceActivity: 0, label: "" };
+  }
+
+  const isWaitingJob = entry.type === "job" && entry.status === "Applied";
+  const isWaitingHackathon =
+    entry.type === "hackathon" &&
+    (entry.status === "Pitch Submitted" || entry.status === "Applied");
+
+  if (!isWaitingJob && !isWaitingHackathon) {
+    return { isStale: false, daysSinceActivity: 0, label: "" };
+  }
+
+  const threshold = isWaitingJob ? staleJobDays : staleHackathonDays;
+  const referenceIso = (
+    entry.last_followed_up_at ||
+    entry.applied_at ||
+    entry.updated_at ||
+    entry.created_at
+  ).slice(0, 10);
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceIso)) {
+    return { isStale: false, daysSinceActivity: 0, label: "" };
+  }
+
+  const [y, m, d] = referenceIso.split("-").map(Number);
+  const refDay = new Date(y, m - 1, d);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysSinceActivity = Math.max(
+    0,
+    Math.round((todayStart.getTime() - refDay.getTime()) / (1000 * 60 * 60 * 24))
+  );
+
+  if (daysSinceActivity >= threshold) {
+    return {
+      isStale: true,
+      daysSinceActivity,
+      label: `Follow-up due (${daysSinceActivity}d)`,
+    };
+  }
+  return { isStale: false, daysSinceActivity, label: "" };
+}
+
+function normalizeUrlForCompare(raw: string): string {
+  try {
+    const u = new URL(raw.trim());
+    return `${u.hostname.replace(/^www\./i, "").toLowerCase()}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch {
+    return raw.trim().toLowerCase().replace(/\/+$/, "");
+  }
+}
+
+export function findDuplicateEntry(
+  entries: TrackerEntry[],
+  candidate: { url?: string; title?: string; organization?: string; type?: EntryType }
+): TrackerEntry | null {
+  const normUrl = candidate.url?.trim() ? normalizeUrlForCompare(candidate.url) : "";
+  if (normUrl) {
+    const urlMatch = entries.find(
+      (e) => e.url.trim() && normalizeUrlForCompare(e.url) === normUrl
+    );
+    if (urlMatch) return urlMatch;
+  }
+
+  const normTitle = (candidate.title ?? "").trim().toLowerCase();
+  const normOrg = (candidate.organization ?? "").trim().toLowerCase();
+  if (!normTitle || normTitle.length < 4) return null;
+
+  return (
+    entries.find((e) => {
+      if (candidate.type && e.type !== candidate.type) return false;
+      const eTitle = e.title.trim().toLowerCase();
+      const eOrg = e.organization.trim().toLowerCase();
+      if (eTitle === normTitle && (!normOrg || !eOrg || eOrg === normOrg)) {
+        return true;
+      }
+      if (
+        normOrg &&
+        eOrg === normOrg &&
+        (eTitle.includes(normTitle) || normTitle.includes(eTitle))
+      ) {
+        return true;
+      }
+      return false;
+    }) ?? null
+  );
+}
+
 export function countdownBadgeClass(urgency: CountdownInfo["urgency"]): string {
   switch (urgency) {
     case "overdue":
@@ -215,6 +382,7 @@ export function exportEntriesToCsv(entries: TrackerEntry[]) {
     "Title",
     "Organization",
     "Status",
+    "Archived",
     "Priority",
     "Platform",
     "Deadline",
@@ -223,6 +391,10 @@ export function exportEntriesToCsv(entries: TrackerEntry[]) {
     "Mode",
     "Compensation / Prize",
     "Role / Themes",
+    "Team Members",
+    "Outcome",
+    "Pitch Deck URL",
+    "Submission URL",
     "URL",
     "Tags",
     "Notes",
@@ -234,6 +406,7 @@ export function exportEntriesToCsv(entries: TrackerEntry[]) {
       e.title,
       e.organization,
       e.status,
+      e.is_archived ? "Yes" : "No",
       e.priority,
       e.platform,
       e.deadline ?? "",
@@ -242,6 +415,10 @@ export function exportEntriesToCsv(entries: TrackerEntry[]) {
       e.mode,
       e.compensation,
       e.role_or_theme,
+      e.team_members,
+      e.outcome,
+      e.pitch_url,
+      e.submission_url,
       e.url,
       e.tags.join("; "),
       e.notes,

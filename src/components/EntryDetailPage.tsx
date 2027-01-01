@@ -4,17 +4,22 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
-  Briefcase,
+  BellRing,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
   DollarSign,
   ExternalLink,
+  FileText,
+  Ghost,
   Globe,
   Link2,
   Loader2,
+  Mail,
   MapPin,
   Pencil,
   RefreshCw,
@@ -25,15 +30,32 @@ import {
   Users,
 } from "lucide-react";
 import type { Priority, TrackerEntry } from "@/lib/types";
-import { countdownBadgeClass, getCountdown, PRIORITY_STYLES } from "@/lib/ui-utils";
+import {
+  countdownBadgeClass,
+  getCountdown,
+  getStaleInfo,
+  getWaitingInfo,
+  PRIORITY_STYLES,
+  STATUS_COLORS,
+} from "@/lib/ui-utils";
+import { ObsidianSelect } from "./ObsidianSelect";
 import { useTracker } from "./TrackerProvider";
+
+const INPUT_CLASS =
+  "w-full h-10 border border-[var(--ln2)] bg-[var(--bg)] px-3.5 text-[13.5px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)] transition-colors";
 
 export function EntryDetailPage({ id }: { id: string }) {
   const router = useRouter();
   const {
     entries,
     statuses,
+    reminderSettings,
     loading: ctxLoading,
+    updateEntryStatus,
+    toggleArchiveEntry,
+    logFollowUp,
+    markGhosted,
+    openEmailUpdateModal,
     patchEntry,
     deleteEntryById,
     openEditModal,
@@ -53,6 +75,9 @@ export function EntryDetailPage({ id }: { id: string }) {
 
   const [draftNotes, setDraftNotes] = useState<string | null>(null);
   const [draftSubmissionUrl, setDraftSubmissionUrl] = useState<string | null>(null);
+  const [draftPitchUrl, setDraftPitchUrl] = useState<string | null>(null);
+  const [draftTeamMembers, setDraftTeamMembers] = useState<string | null>(null);
+  const [draftOutcome, setDraftOutcome] = useState<string | null>(null);
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
   const [reextracting, setReextracting] = useState(false);
@@ -90,47 +115,72 @@ export function EntryDetailPage({ id }: { id: string }) {
 
   if (ctxLoading || fetchingDirect) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-zinc-400">
-        <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
-        <span className="text-xs font-medium">Loading entry...</span>
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 bg-[var(--bg)]">
+        <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-text)]" />
+        <span className="ob-mono text-[var(--tx2)]">Loading entry...</span>
       </div>
     );
   }
 
   if (notFound || !entry) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-        <p className="text-sm font-semibold text-slate-800 dark:text-zinc-200">
-          Entry not found
-        </p>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-[var(--bg)]">
+        <p className="ob-condensed text-[28px] text-[var(--tx)]">Entry not found</p>
+        <p className="text-[14px] text-[var(--tx2)] mt-1.5">
           It may have been deleted from your local database.
         </p>
-        <Link
-          href="/"
-          className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
+        <Link href="/" className="mt-5 ob-btn">
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           Back to Overview
         </Link>
       </div>
     );
   }
 
-  const backHref = entry.type === "hackathon" ? "/hackathons" : "/jobs";
-  const backLabel = entry.type === "hackathon" ? "Hackathons" : "Jobs";
-  const availableStatuses = statuses.filter((s) => s.type === entry.type);
+  const isHackathon = entry.type === "hackathon";
+  const isJob = entry.type === "job";
+  const backHref = isHackathon ? "/hackathons" : "/jobs";
+  const backLabel = isHackathon ? "Hackathons" : "Jobs";
+  const availableStatuses = statuses
+    .filter((s) => s.type === entry.type)
+    .sort((a, b) => a.position - b.position);
+  const statusCol = availableStatuses.find((s) => s.name === entry.status);
+  const statusStyle = STATUS_COLORS[statusCol?.color ?? "slate"];
   const countdown = getCountdown(entry.deadline);
+  const waiting = getWaitingInfo(entry.applied_at, entry.created_at);
+  const stale = getStaleInfo(
+    entry,
+    reminderSettings.staleJobDays,
+    reminderSettings.staleHackathonDays
+  );
+
   const notes = draftNotes ?? entry.notes;
   const submissionUrl = draftSubmissionUrl ?? entry.submission_url;
-  const notesDirty = notes !== entry.notes || submissionUrl !== entry.submission_url;
+  const pitchUrl = draftPitchUrl ?? entry.pitch_url;
+  const teamMembers = draftTeamMembers ?? entry.team_members;
+  const outcome = draftOutcome ?? entry.outcome;
+  const notesDirty =
+    notes !== entry.notes ||
+    submissionUrl !== entry.submission_url ||
+    pitchUrl !== entry.pitch_url ||
+    teamMembers !== entry.team_members ||
+    outcome !== entry.outcome;
 
   const handleSaveNotes = async () => {
     setSavingNotes(true);
     try {
-      await patchEntry(entry.id, { notes, submission_url: submissionUrl });
+      await patchEntry(entry.id, {
+        notes,
+        submission_url: submissionUrl,
+        ...(isHackathon
+          ? { pitch_url: pitchUrl, team_members: teamMembers, outcome }
+          : {}),
+      });
       setDraftNotes(null);
       setDraftSubmissionUrl(null);
+      setDraftPitchUrl(null);
+      setDraftTeamMembers(null);
+      setDraftOutcome(null);
       setNotesSaved(true);
       setTimeout(() => setNotesSaved(false), 2000);
     } finally {
@@ -173,6 +223,10 @@ export function EntryDetailPage({ id }: { id: string }) {
         tags: extracted.tags?.length ? extracted.tags : entry.tags,
         description: extracted.description || entry.description,
         requirements: extracted.requirements?.length ? extracted.requirements : entry.requirements,
+        pitch_url: extracted.pitch_url || entry.pitch_url,
+        submission_url: extracted.submission_url || entry.submission_url,
+        team_members: extracted.team_members || entry.team_members,
+        outcome: extracted.outcome || entry.outcome,
         extraction_source: extracted.extraction_source,
       });
       if (extracted.warning) {
@@ -210,188 +264,361 @@ export function EntryDetailPage({ id }: { id: string }) {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* Sticky Entry Action Header — Always Visible */}
-      <div className="shrink-0 px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-[#111114]/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Link
-            href={backHref}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800 transition shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {backLabel}
-          </Link>
+    <div className="flex-1 overflow-y-auto bg-[var(--bg)]">
+      <div className="max-w-[1360px] mx-auto px-6 sm:px-10 py-8 sm:py-10 space-y-8">
+        {/* Top Action Bar */}
+        <div className="pb-6 border-b border-[var(--ln2)] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <Link
+              href={backHref}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--ln2)] bg-[var(--sf1)] ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--tx)] transition shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              {backLabel}
+            </Link>
 
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
-              entry.type === "hackathon"
-                ? "bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300"
-                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-            }`}
-          >
-            {entry.type === "hackathon" ? (
-              <Trophy className="w-3 h-3" />
-            ) : (
-              <Briefcase className="w-3 h-3" />
-            )}
-            {entry.type === "hackathon" ? "Hackathon" : "Job"}
-          </span>
-
-          {entry.platform && (
-            <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 shrink-0">
-              {entry.platform}
+            <span
+              className={`px-2.5 py-1 border text-[11px] font-bold uppercase tracking-[0.04em] ${statusStyle.badge}`}
+            >
+              {entry.status}
             </span>
-          )}
-        </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {entry.url && (
+            {entry.is_archived && (
+              <span className="px-2.5 py-1 border border-[var(--accent)]/50 bg-[var(--accent)]/12 ob-mono text-[10.5px] text-[var(--accent-text)]">
+                Archived
+              </span>
+            )}
+
+            {entry.platform && (
+              <span className="px-2.5 py-1 border border-[var(--ln)] bg-[var(--sf1)] ob-mono text-[10.5px] text-[var(--tx2)]">
+                {entry.platform}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleReextract}
-              disabled={reextracting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 transition cursor-pointer disabled:opacity-50"
+              onClick={() => openEmailUpdateModal(entry)}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[var(--accent)]/60 bg-[var(--accent)]/12 ob-mono text-[11px] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-[var(--on-accent)] transition cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${reextracting ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Re-extract</span>
+              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+              Update from Email
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => openEditModal(entry)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            Edit Details
-          </button>
-
-          {!confirmDelete ? (
             <button
               type="button"
-              onClick={() => setConfirmDelete(true)}
-              aria-label="Delete entry"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:border-rose-200 dark:hover:border-rose-500/30 transition cursor-pointer"
+              onClick={() => toggleArchiveEntry(entry.id, !entry.is_archived)}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[var(--ln2)] bg-[var(--sf1)] ob-mono text-[11px] text-[var(--tx)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Delete</span>
+              {entry.is_archived ? (
+                <>
+                  <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
+                  Restore to Active
+                </>
+              ) : (
+                <>
+                  <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                  Archive
+                </>
+              )}
             </button>
-          ) : (
-            <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="px-2 py-1 text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleDelete}
-                className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {deleting ? "Deleting..." : "Confirm Delete"}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* Scrollable 2-Column Content */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+            {entry.url && (
+              <button
+                type="button"
+                onClick={handleReextract}
+                disabled={reextracting}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[var(--ln2)] bg-[var(--sf1)] ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--tx)] transition cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${reextracting ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                Re-extract
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => openEditModal(entry)}
+              className="ob-btn !min-h-9 !h-9 !px-4 !text-[12px]"
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              Edit Details
+            </button>
+
+            {!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                aria-label="Delete entry permanently"
+                className="inline-flex items-center gap-1.5 h-9 px-3 border border-[var(--ln2)] bg-[var(--sf1)] ob-mono text-[11px] text-rose-400 hover:border-rose-500/60 hover:bg-rose-500/10 transition cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Delete
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 pl-2 border-l border-[var(--ln2)]">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-2.5 py-1.5 ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--tx)] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDelete}
+                  className="h-9 px-3 bg-rose-600 hover:bg-rose-500 text-white ob-mono text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  {deleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
         {reextractNotice && (
           <div
-            className={`max-w-6xl mx-auto mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
+            className={`px-4 py-3 border text-[13px] font-medium flex items-center justify-between gap-3 ${
               reextractNotice.kind === "warn"
-                ? "border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200"
-                : "border-emerald-300 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
             }`}
           >
             <span>{reextractNotice.text}</span>
             <button
               type="button"
               onClick={() => setReextractNotice(null)}
-              className="opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+              className="ob-mono text-[11px] opacity-75 hover:opacity-100 cursor-pointer shrink-0"
             >
               Dismiss
             </button>
           </div>
         )}
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Main Left Column (8 cols) */}
-          <div className="lg:col-span-8 space-y-5">
-            {/* Title & Link Card */}
-            <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-5 shadow-2xs">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-100 leading-snug">
-                {entry.title}
-              </h1>
-              {entry.organization && (
-                <p className="text-sm font-medium text-slate-500 dark:text-zinc-400 mt-1">
-                  {entry.organization}
-                </p>
-              )}
-              {entry.url && (
-                <a
-                  href={entry.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 mt-3.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-500/10 px-3 py-1.5 rounded-xl border border-indigo-100 dark:border-indigo-500/25 max-w-full"
+
+        {stale.isStale && (
+          <div className="border border-amber-500/40 bg-amber-500/10 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 ob-mono text-[11px] text-amber-700 dark:text-amber-300">
+                <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{stale.label}</span>
+              </div>
+              <p className="text-[13.5px] text-[var(--tx2)]">
+                {isJob
+                  ? "This application has been waiting with no response. Log a recruiter follow-up or archive it as ghosted."
+                  : "This hackathon has been waiting on results for a while. Log a follow-up or update its stage."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => logFollowUp(entry.id)}
+                className="h-9 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] ob-mono text-[11px] text-[var(--tx)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition cursor-pointer"
+              >
+                Log Follow-Up
+              </button>
+              {isJob && (
+                <button
+                  type="button"
+                  onClick={() => markGhosted(entry.id)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] ob-mono text-[11px] text-[var(--tx2)] hover:border-rose-500/60 hover:text-rose-400 transition cursor-pointer"
                 >
-                  <Globe className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{entry.url}</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
+                  <Ghost className="w-3.5 h-3.5" aria-hidden="true" />
+                  Mark Ghosted
+                </button>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Two-Column Obsidian Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Main Left Column (8 cols) */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Title & Source Header */}
+            <section className="ob-sh border border-[var(--ln2)] bg-[var(--sf1)] p-6 sm:p-8 space-y-4">
+              <div>
+                <h1 className="ob-condensed text-[34px] sm:text-[46px] leading-[0.96] text-[var(--tx)]">
+                  {entry.title}
+                </h1>
+                {entry.organization && (
+                  <p className="text-[16px] font-medium text-[var(--tx2)] mt-2">
+                    {entry.organization}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {entry.url && (
+                  <a
+                    href={entry.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 border border-[var(--ln2)] bg-[var(--bg)] text-[12.5px] font-mono text-[var(--accent-text)] hover:border-[var(--accent)] transition max-w-full"
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{entry.url}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  </a>
+                )}
+                {isHackathon && entry.outcome && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-[12px] uppercase font-semibold">
+                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                    {entry.outcome}
+                  </span>
+                )}
+              </div>
             </section>
 
-            {/* Personal Notes & Submission Link (with Save button right in header) */}
-            <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between gap-3">
+            {/* Stage Progress Strip */}
+            <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="ob-mono text-[11px] text-[var(--tx2)]">Pipeline Stage</h2>
+                <span className="ob-mono text-[10.5px] text-[var(--tx3)]">
+                  Click any stage to update
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {availableStatuses.map((s) => {
+                  const active = s.name === entry.status;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => updateEntryStatus(entry.id, s.name)}
+                      className={`px-3.5 py-2 border text-[12px] font-bold uppercase tracking-[0.04em] transition cursor-pointer inline-flex items-center gap-2 ${
+                        active
+                          ? "bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]"
+                          : "bg-[var(--bg)] text-[var(--tx2)] border-[var(--ln2)] hover:text-[var(--tx)] hover:border-[var(--tx)]"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          active ? "bg-[var(--on-accent)]" : STATUS_COLORS[s.color].dot
+                        }`}
+                      />
+                      <span>{s.name}</span>
+                      {s.auto_archive && !active && (
+                        <span className="font-mono text-[9.5px] opacity-60">Archive</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Notes, Links & Hackathon Tracking Fields */}
+            <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ln)] pb-4">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                    Notes &amp; Submission Links
+                  <h2 className="ob-condensed text-[24px] leading-none text-[var(--tx)]">
+                    {isHackathon ? "Build, Pitch & Notes" : "Notes & Links"}
                   </h2>
-                  <p className="text-[11px] text-slate-400 dark:text-zinc-500">
-                    Keep referrals, team members, pitch notes, or OA prep right here.
+                  <p className="text-[13px] text-[var(--tx2)] mt-1">
+                    {isHackathon
+                      ? "Track your pitch deck, repo link, teammates, placement, and build notes."
+                      : "Keep referrals, portal links, interview prep, and recruiter follow-ups here."}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleSaveNotes}
                   disabled={savingNotes || (!notesDirty && !notesSaved)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer shrink-0 ${
-                    notesSaved
-                      ? "bg-emerald-600 text-white"
-                      : notesDirty
-                      ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-2xs"
-                      : "bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-500"
+                  className={`ob-btn !min-h-9 !h-9 !px-4 !text-[12px] shrink-0 ${
+                    !notesDirty && !notesSaved ? "ob-btn-ghost opacity-50" : ""
                   }`}
                 >
                   {savingNotes ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   ) : notesSaved ? (
-                    <Check className="w-3.5 h-3.5" />
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
                   ) : (
-                    <Save className="w-3.5 h-3.5" />
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
-                  {notesSaved ? "Saved" : "Save Notes"}
+                  {notesSaved ? "Saved" : "Save Changes"}
                 </button>
               </div>
 
+              {isHackathon && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                      Pitch Deck / PPT URL
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <FileText
+                          className="w-3.5 h-3.5 text-[var(--tx3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="url"
+                          value={pitchUrl}
+                          onChange={(e) => setDraftPitchUrl(e.target.value)}
+                          placeholder="https://docs.google.com/presentation/..."
+                          className={`${INPUT_CLASS} pl-9`}
+                        />
+                      </div>
+                      {pitchUrl && (
+                        <a
+                          href={pitchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-10 h-10 border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] flex items-center justify-center shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                      Result / Placement
+                    </label>
+                    <input
+                      type="text"
+                      value={outcome}
+                      onChange={(e) => setDraftOutcome(e.target.value)}
+                      placeholder="e.g., 1st Place, Top 10 Finalist, Best AI Track"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                      Team Name &amp; Members
+                    </label>
+                    <input
+                      type="text"
+                      value={teamMembers}
+                      onChange={(e) => setDraftTeamMembers(e.target.value)}
+                      placeholder="e.g., Team Forge — Mahesh, Aarav, Priya"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
-                  {entry.type === "hackathon" ? "Submission / Repo Link" : "Resume / Portal Link"}
+                <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                  {isHackathon ? "Submission / GitHub Repo Link" : "Resume / Portal Link"}
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Link2 className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Link2
+                      className="w-3.5 h-3.5 text-[var(--tx3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
                     <input
                       type="url"
                       value={submissionUrl}
                       onChange={(e) => setDraftSubmissionUrl(e.target.value)}
                       placeholder="https://github.com/..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-900 pl-8.5 pr-3 py-2 text-xs text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                      className={`${INPUT_CLASS} pl-9`}
                     />
                   </div>
                   {submissionUrl && (
@@ -399,35 +626,37 @@ export function EntryDetailPage({ id }: { id: string }) {
                       href={submissionUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700/80 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center"
+                      className="w-10 h-10 border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] flex items-center justify-center shrink-0"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
+                <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
                   Personal Notes
                 </label>
                 <textarea
                   rows={5}
                   value={notes}
                   onChange={(e) => setDraftNotes(e.target.value)}
-                  placeholder="Write interview prep, teammates, project pitch, referral details..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-900 px-3 py-2.5 text-sm text-slate-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                  placeholder={
+                    isHackathon
+                      ? "Problem statement, pitch angle, mentor feedback, demo checklist..."
+                      : "Recruiter contact, referral details, OA topics, interview prep..."
+                  }
+                  className="w-full border border-[var(--ln2)] bg-[var(--bg)] px-3.5 py-2.5 text-[14px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)] resize-y"
                 />
               </div>
             </section>
 
             {/* Summary */}
             {entry.description && (
-              <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-5 shadow-2xs">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">
-                  Summary
-                </h2>
-                <p className="text-sm text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+              <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-6 space-y-2.5">
+                <h2 className="ob-mono text-[11px] text-[var(--tx2)]">Summary</h2>
+                <p className="text-[14px] text-[var(--tx2)] leading-relaxed whitespace-pre-line">
                   {entry.description}
                 </p>
               </section>
@@ -435,17 +664,17 @@ export function EntryDetailPage({ id }: { id: string }) {
 
             {/* Requirements / Judging Criteria */}
             {entry.requirements.length > 0 && (
-              <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-5 shadow-2xs">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2.5">
-                  {entry.type === "hackathon" ? "Judging Criteria & Rules" : "Key Requirements"}
+              <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-6 space-y-3">
+                <h2 className="ob-mono text-[11px] text-[var(--tx2)]">
+                  {isHackathon ? "Judging Criteria & Rules" : "Key Requirements"}
                 </h2>
                 <ul className="space-y-2">
                   {entry.requirements.map((req, i) => (
                     <li
                       key={i}
-                      className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300 flex items-start gap-2.5 leading-relaxed"
+                      className="text-[13.5px] text-[var(--tx2)] flex items-start gap-2.5 leading-relaxed"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2 shrink-0" />
+                      <span className="w-1.5 h-1.5 bg-[var(--accent)] mt-2 shrink-0" />
                       <span>{req}</span>
                     </li>
                   ))}
@@ -455,48 +684,48 @@ export function EntryDetailPage({ id }: { id: string }) {
           </div>
 
           {/* Right Metadata Sidebar (4 cols) */}
-          <div className="lg:col-span-4 space-y-4">
-            {/* Status & Priority Quick Controls */}
-            <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-4 shadow-2xs space-y-3">
+          <div className="lg:col-span-4 space-y-5">
+            {/* Quick Controls */}
+            <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-5 space-y-4">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
-                  Pipeline Status
-                </label>
-                <select
-                  aria-label="Pipeline Status"
-                  value={entry.status}
-                  onChange={(e) => patchEntry(entry.id, { status: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 cursor-pointer"
-                >
-                  {availableStatuses.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+                <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
                   Priority
                 </label>
-                <select
-                  aria-label="Priority"
+                <ObsidianSelect
+                  ariaLabel="Priority"
                   value={entry.priority}
-                  onChange={(e) => patchEntry(entry.id, { priority: e.target.value as Priority })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 cursor-pointer"
-                >
-                  {(["high", "medium", "low"] as Priority[]).map((p) => (
-                    <option key={p} value={p}>
-                      {PRIORITY_STYLES[p].label} Priority
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => patchEntry(entry.id, { priority: v as Priority })}
+                  className="w-full"
+                  buttonClassName="w-full h-10 px-3.5 border border-[var(--ln2)] bg-[var(--bg)] text-[13.5px] font-medium text-[var(--tx)] inline-flex items-center justify-between gap-2 hover:border-[var(--tx)] focus:outline-none focus:border-[var(--accent)] cursor-pointer transition"
+                  options={(["high", "medium", "low"] as Priority[]).map((p) => ({
+                    value: p,
+                    label: `${PRIORITY_STYLES[p].label} Priority`,
+                  }))}
+                />
               </div>
 
+              {isJob && (
+                <div>
+                  <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                    Applied Date
+                  </label>
+                  <input
+                    type="date"
+                    value={entry.applied_at ?? ""}
+                    onChange={(e) =>
+                      patchEntry(entry.id, { applied_at: e.target.value || null })
+                    }
+                    className={INPUT_CLASS}
+                  />
+                  <div className="mt-2 font-mono text-[11.5px] text-[var(--accent-text)] tabular-nums">
+                    {waiting.label}
+                  </div>
+                </div>
+              )}
+
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
-                  {entry.type === "hackathon" ? "Submission Deadline" : "Next Deadline / OA"}
+                <label className="block ob-mono text-[10.5px] text-[var(--tx2)] mb-1.5">
+                  {isHackathon ? "Submission Deadline" : "OA / Interview Date (Optional)"}
                 </label>
                 <input
                   type="date"
@@ -504,16 +733,16 @@ export function EntryDetailPage({ id }: { id: string }) {
                   onChange={(e) =>
                     patchEntry(entry.id, { deadline: e.target.value || null })
                   }
-                  className="w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                  className={INPUT_CLASS}
                 />
                 {entry.deadline && (
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2">
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${countdownBadgeClass(
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-semibold border ${countdownBadgeClass(
                         countdown.urgency
                       )}`}
                     >
-                      <Clock className="w-3 h-3" />
+                      <Clock className="w-3 h-3" aria-hidden="true" />
                       {countdown.label}
                     </span>
                   </div>
@@ -522,39 +751,39 @@ export function EntryDetailPage({ id }: { id: string }) {
             </section>
 
             {/* Key Facts */}
-            <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-4 shadow-2xs space-y-3 text-xs">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-5 space-y-3.5 text-[13px]">
+              <h2 className="ob-mono text-[11px] text-[var(--tx2)] border-b border-[var(--ln)] pb-2.5">
                 Key Details
               </h2>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                    <DollarSign className="w-3.5 h-3.5" />
-                    {entry.type === "hackathon" ? "Prize Pool" : "Compensation"}
+                  <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                    <DollarSign className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
+                    {isHackathon ? "Prize Pool" : "Compensation"}
                   </span>
-                  <span className="font-semibold text-slate-900 dark:text-zinc-100 text-right">
+                  <span className="font-mono font-semibold text-[var(--tx)] text-right tabular-nums">
                     {entry.compensation || "—"}
                   </span>
                 </div>
 
                 <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                    <MapPin className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                    <MapPin className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
                     Location / Mode
                   </span>
-                  <span className="font-medium text-slate-800 dark:text-zinc-200 text-right">
+                  <span className="font-medium text-[var(--tx)] text-right">
                     {[entry.location, entry.mode].filter(Boolean).join(" · ") || "—"}
                   </span>
                 </div>
 
                 <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {entry.type === "hackathon" ? "Event Dates" : "Applied Date"}
+                  <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                    <Calendar className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
+                    {isHackathon ? "Event Dates" : "Applied Date"}
                   </span>
-                  <span className="font-medium text-slate-800 dark:text-zinc-200 text-right">
-                    {entry.type === "hackathon" && (entry.event_start || entry.event_end)
+                  <span className="font-mono text-[12px] text-[var(--tx)] text-right tabular-nums">
+                    {isHackathon && (entry.event_start || entry.event_end)
                       ? `${entry.event_start ?? "?"} → ${entry.event_end ?? "?"}`
                       : entry.applied_at || "—"}
                   </span>
@@ -562,11 +791,11 @@ export function EntryDetailPage({ id }: { id: string }) {
 
                 {entry.role_or_theme && (
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {entry.type === "hackathon" ? "Tracks" : "Type"}
+                    <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
+                      {isHackathon ? "Tracks" : "Type"}
                     </span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200 text-right">
+                    <span className="font-medium text-[var(--tx)] text-right">
                       {entry.role_or_theme}
                     </span>
                   </div>
@@ -574,11 +803,11 @@ export function EntryDetailPage({ id }: { id: string }) {
 
                 {entry.team_size && (
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                      <Users className="w-3.5 h-3.5" />
-                      {entry.type === "hackathon" ? "Team Size" : "Team"}
+                    <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                      <Users className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
+                      {isHackathon ? "Team Size" : "Team"}
                     </span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200 text-right">
+                    <span className="font-medium text-[var(--tx)] text-right">
                       {entry.team_size}
                     </span>
                   </div>
@@ -586,11 +815,11 @@ export function EntryDetailPage({ id }: { id: string }) {
 
                 {entry.eligibility && (
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span className="inline-flex items-center gap-1.5 text-[var(--tx2)]">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--tx3)]" aria-hidden="true" />
                       Eligibility
                     </span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200 text-right">
+                    <span className="font-medium text-[var(--tx)] text-right">
                       {entry.eligibility}
                     </span>
                   </div>
@@ -598,17 +827,57 @@ export function EntryDetailPage({ id }: { id: string }) {
               </div>
             </section>
 
+            {/* Stage History Timeline */}
+            <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-5 space-y-3.5">
+              <div className="flex items-center justify-between border-b border-[var(--ln)] pb-2.5">
+                <h2 className="ob-mono text-[11px] text-[var(--tx2)]">Stage History</h2>
+                {entry.last_followed_up_at && (
+                  <span className="font-mono text-[10.5px] text-[var(--accent-text)]">
+                    Followed up {entry.last_followed_up_at}
+                  </span>
+                )}
+              </div>
+
+              {entry.status_history && entry.status_history.length > 0 ? (
+                <ol className="relative border-l border-[var(--ln2)] ml-1.5 pl-4 space-y-3">
+                  {[...entry.status_history].reverse().map((ev, idx) => (
+                    <li key={`${ev.at}-${idx}`} className="relative text-[12.5px]">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[21px] top-1.5 w-2 h-2 rounded-full ${
+                          idx === 0 ? "bg-[var(--accent)]" : "bg-[var(--ln2)]"
+                        }`}
+                      />
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-semibold text-[var(--tx)]">
+                          {ev.note ? ev.note : ev.status}
+                        </span>
+                        <span className="font-mono text-[11px] text-[var(--tx3)] tabular-nums shrink-0">
+                          {new Date(ev.at).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-[12.5px] text-[var(--tx3)]">
+                  Created {new Date(entry.created_at).toLocaleDateString()}
+                </p>
+              )}
+            </section>
+
             {/* Tags & Stack */}
             {entry.tags.length > 0 && (
-              <section className="bg-white dark:bg-[#121216] rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 p-4 shadow-2xs">
-                <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2.5">
-                  Tags &amp; Stack
-                </h2>
+              <section className="border border-[var(--ln2)] bg-[var(--sf1)] p-5 space-y-3">
+                <h2 className="ob-mono text-[11px] text-[var(--tx2)]">Tags &amp; Stack</h2>
                 <div className="flex flex-wrap gap-1.5">
                   {entry.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-700"
+                      className="px-2.5 py-1 border border-[var(--ln2)] bg-[var(--bg)] font-mono text-[11.5px] text-[var(--tx)]"
                     >
                       {tag}
                     </span>

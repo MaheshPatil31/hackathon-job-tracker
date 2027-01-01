@@ -3,21 +3,26 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowRightLeft,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
   ExternalLink,
+  FileText,
   MapPin,
   Pencil,
   Plus,
+  Trophy,
   X,
 } from "lucide-react";
 import type { EntryType, StatusColor, StatusColumn, TrackerEntry } from "@/lib/types";
 import {
   countdownBadgeClass,
   getCountdown,
+  getWaitingInfo,
   PRIORITY_STYLES,
   STATUS_COLORS,
 } from "@/lib/ui-utils";
@@ -26,7 +31,9 @@ interface KanbanBoardProps {
   boardType: EntryType;
   entries: TrackerEntry[];
   statuses: StatusColumn[];
+  isArchiveView?: boolean;
   onStatusChange: (entryId: string, newStatus: string) => void;
+  onToggleArchive?: (entryId: string, archived: boolean) => void;
   onEditEntry: (entry: TrackerEntry) => void;
   onCreateStatus: (
     type: EntryType,
@@ -58,12 +65,17 @@ export function KanbanBoard({
   boardType,
   entries,
   statuses,
+  isArchiveView = false,
   onStatusChange,
+  onToggleArchive,
   onEditEntry,
   onCreateStatus,
   onAddNew,
 }: KanbanBoardProps) {
   const router = useRouter();
+  const isJob = boardType === "job";
+  const isHackathon = boardType === "hackathon";
+
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
@@ -72,7 +84,7 @@ export function KanbanBoard({
   const [addingCol, setAddingCol] = useState(false);
   const [newColName, setNewColName] = useState("");
   const [newColColor, setNewColColor] = useState<StatusColor>(
-    boardType === "hackathon" ? "violet" : "emerald"
+    isHackathon ? "violet" : "emerald"
   );
   const [savingCol, setSavingCol] = useState(false);
   const [colError, setColError] = useState("");
@@ -80,7 +92,7 @@ export function KanbanBoard({
   const menuRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  const columns = useMemo(
+  const allTypeColumns = useMemo(
     () =>
       statuses
         .filter((s) => s.type === boardType)
@@ -93,9 +105,35 @@ export function KanbanBoard({
     [entries, boardType]
   );
 
+  // In Active view show active + positive terminal stages; in Archived view show any status with archived items + auto_archive stages
+  const visibleColumns = useMemo(() => {
+    if (!isArchiveView) {
+      return allTypeColumns.filter((c) => !c.auto_archive);
+    }
+    const usedNames = new Set(boardEntries.map((e) => e.status));
+    const list: StatusColumn[] = allTypeColumns.filter(
+      (c) => c.auto_archive || usedNames.has(c.name)
+    );
+    const known = new Set(list.map((c) => c.name));
+    for (const name of usedNames) {
+      if (!known.has(name)) {
+        list.push({
+          id: `legacy-${name}`,
+          type: boardType,
+          name,
+          color: "slate",
+          position: 999,
+          is_terminal: true,
+          auto_archive: true,
+        });
+      }
+    }
+    return list;
+  }, [allTypeColumns, boardEntries, isArchiveView, boardType]);
+
   const entriesByStatus = useMemo(() => {
     const map = new Map<string, TrackerEntry[]>();
-    for (const col of columns) {
+    for (const col of visibleColumns) {
       map.set(col.name, []);
     }
     for (const entry of boardEntries) {
@@ -107,7 +145,7 @@ export function KanbanBoard({
       }
     }
     return map;
-  }, [columns, boardEntries]);
+  }, [visibleColumns, boardEntries]);
 
   const draggingEntry = useMemo(
     () => (draggingId ? boardEntries.find((e) => e.id === draggingId) ?? null : null),
@@ -143,8 +181,7 @@ export function KanbanBoard({
   const isSectionExpanded = (col: StatusColumn, count: number): boolean => {
     const override = expandedOverrides[col.id];
     if (override !== undefined) return override;
-    // Auto-collapse empty and terminal sections (e.g. Archived / Rejected)
-    return count > 0 && !col.is_terminal;
+    return count > 0;
   };
 
   const toggleSection = (col: StatusColumn, count: number) => {
@@ -170,8 +207,8 @@ export function KanbanBoard({
     }
 
     const rect = e.currentTarget.getBoundingClientRect();
-    const menuWidth = 192;
-    const estimatedHeight = Math.min(columns.length * 32 + 36, 290);
+    const menuWidth = 216;
+    const estimatedHeight = Math.min(allTypeColumns.length * 34 + 44, 340);
     const spaceBelow = window.innerHeight - rect.bottom;
     const top =
       spaceBelow >= estimatedHeight + 12
@@ -197,9 +234,7 @@ export function KanbanBoard({
     setDraggingId(null);
     if (item && item.status !== col.name) {
       onStatusChange(item.id, col.name);
-      if (!col.is_terminal) {
-        setExpandedOverrides((prev) => ({ ...prev, [col.id]: true }));
-      }
+      setExpandedOverrides((prev) => ({ ...prev, [col.id]: true }));
     }
   };
 
@@ -211,7 +246,7 @@ export function KanbanBoard({
     try {
       const res = await onCreateStatus(boardType, newColName.trim(), newColColor);
       if (!res.ok) {
-        setColError(res.error || "Could not add status");
+        setColError(res.error || "Could not add stage");
         return;
       }
       setNewColName("");
@@ -222,11 +257,11 @@ export function KanbanBoard({
   };
 
   return (
-    <div className="h-full flex flex-col min-h-0 gap-3">
-      {/* Pinned Top Stage Summary & Quick-Jump Bar */}
-      <div className="shrink-0 surface-panel rounded-xl border px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {columns.map((col) => {
+    <div className="space-y-4">
+      {/* Stage Quick-Jump Bar */}
+      <div className="border border-[var(--ln2)] bg-[var(--sf1)] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {visibleColumns.map((col) => {
             const style = STATUS_COLORS[col.color] ?? STATUS_COLORS.slate;
             const count = entriesByStatus.get(col.name)?.length ?? 0;
             const isOver = dragOverCol === col.name;
@@ -255,53 +290,57 @@ export function KanbanBoard({
                     ? `Drop here to move to ${col.name}`
                     : `Jump to ${col.name} (${count})`
                 }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-[11.5px] font-bold uppercase tracking-[0.04em] border transition cursor-pointer whitespace-nowrap ${
                   isOver
-                    ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 ring-2 ring-indigo-500/30"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                     : expanded && count > 0
-                    ? "bg-slate-50 dark:bg-zinc-900 border-slate-200/90 dark:border-zinc-700/80 text-slate-800 dark:text-zinc-100 hover:border-slate-300 dark:hover:border-zinc-600"
-                    : "bg-transparent border-transparent hover:bg-slate-100/80 dark:hover:bg-zinc-800/70 text-slate-500 dark:text-zinc-400"
+                    ? "bg-[var(--bg)] border-[var(--ln2)] text-[var(--tx)] hover:border-[var(--accent)]"
+                    : "bg-transparent border-[var(--ln)] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--ln2)]"
                 }`}
               >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
-                <span>{col.name}</span>
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums leading-none ${
-                    count > 0
-                      ? "bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-zinc-700"
-                      : "text-slate-400 dark:text-zinc-600"
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isOver ? "bg-[var(--on-accent)]" : style.dot
                   }`}
-                >
+                />
+                <span>{col.name}</span>
+                <span className="font-mono text-[10.5px] tabular-nums opacity-75">
                   {count}
                 </span>
               </button>
             );
           })}
 
-          <div className="ml-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setAddingCol((prev) => !prev);
-                setColError("");
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                addingCol
-                  ? "bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-slate-900 dark:border-zinc-100"
-                  : "border-dashed border-slate-300 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:text-indigo-600 dark:hover:text-indigo-400"
-              }`}
-            >
-              {addingCol ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              Add Status
-            </button>
-          </div>
+          {!isArchiveView && (
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingCol((prev) => !prev);
+                  setColError("");
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-bold uppercase tracking-[0.04em] border transition cursor-pointer ${
+                  addingCol
+                    ? "bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]"
+                    : "border-dashed border-[var(--ln2)] text-[var(--tx2)] hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
+                }`}
+              >
+                {addingCol ? (
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                Add Stage
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Inline Compact Add-Status Form */}
-        {addingCol && (
+        {/* Inline Add-Stage Form */}
+        {addingCol && !isArchiveView && (
           <form
             onSubmit={handleAddColumn}
-            className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-zinc-800/90 flex flex-wrap items-center gap-2.5"
+            className="mt-3 pt-3 border-t border-[var(--ln)] flex flex-wrap items-center gap-3"
           >
             <input
               type="text"
@@ -314,8 +353,8 @@ export function KanbanBoard({
                   setColError("");
                 }
               }}
-              placeholder={`New ${boardType === "hackathon" ? "hackathon" : "job"} status name...`}
-              className="w-56 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              placeholder={`New ${isHackathon ? "hackathon" : "job"} stage name...`}
+              className="w-64 h-9 border border-[var(--ln2)] bg-[var(--bg)] px-3 text-[13px] text-[var(--tx)] placeholder:text-[var(--tx3)] focus:outline-none focus:border-[var(--accent)]"
             />
 
             <div className="flex items-center gap-1.5">
@@ -324,68 +363,65 @@ export function KanbanBoard({
                   key={c}
                   type="button"
                   onClick={() => setNewColColor(c)}
-                  className={`w-4.5 h-4.5 rounded-full ${STATUS_COLORS[c].dot} cursor-pointer transition ${
+                  className={`w-5 h-5 rounded-full ${STATUS_COLORS[c].dot} cursor-pointer transition ${
                     newColColor === c
-                      ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-zinc-100 dark:ring-offset-zinc-900 scale-110"
-                      : "opacity-60 hover:opacity-100"
+                      ? "ring-2 ring-offset-2 ring-[var(--accent)] ring-offset-[var(--sf1)] scale-110"
+                      : "opacity-55 hover:opacity-100"
                   }`}
                   title={c}
                 />
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5 ml-auto">
-              {colError && (
-                <span className="text-[11px] text-rose-600 dark:text-rose-400 mr-1">
-                  {colError}
-                </span>
-              )}
+            <div className="flex items-center gap-2 ml-auto">
+              {colError && <span className="text-[12px] text-rose-400">{colError}</span>}
               <button
                 type="button"
                 onClick={() => {
                   setAddingCol(false);
                   setColError("");
                 }}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+                className="px-3 py-1.5 ob-mono text-[11px] text-[var(--tx2)] hover:text-[var(--tx)] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingCol || !newColName.trim()}
-                className="px-3 py-1 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="ob-btn !min-h-8 !h-8 !px-4 !text-[11.5px]"
               >
-                Save Status
+                Save Stage
               </button>
             </div>
           </form>
         )}
       </div>
 
-      {/* Vertically Scrolling Grouped Status Grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2.5 pb-4">
-        {boardEntries.length === 0 && (
-          <div className="bg-white dark:bg-[#121216] rounded-xl border border-slate-200/80 dark:border-zinc-800/80 px-6 py-8 text-center">
-            <p className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
-              No {boardType === "hackathon" ? "hackathons" : "jobs"} match your current filters.
-            </p>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-              Paste a link in the top bar to auto-extract details, or add one manually.
-            </p>
-            {onAddNew && (
-              <button
-                type="button"
-                onClick={onAddNew}
-                className="mt-3.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add {boardType === "hackathon" ? "Hackathon" : "Job"}
-              </button>
-            )}
-          </div>
-        )}
+      {/* Empty State */}
+      {boardEntries.length === 0 && (
+        <div className="border border-[var(--ln2)] bg-[var(--sf1)] px-6 py-12 text-center">
+          <p className="ob-condensed text-[26px] text-[var(--tx)] leading-none">
+            {isArchiveView
+              ? `No archived ${isHackathon ? "hackathons" : "jobs"}.`
+              : `No ${isHackathon ? "hackathons" : "jobs"} match your current filters.`}
+          </p>
+          <p className="text-[14px] text-[var(--tx2)] mt-2">
+            {isArchiveView
+              ? "Archived and rejected entries will appear here."
+              : "Use Extract in the top bar or add an entry manually."}
+          </p>
+          {onAddNew && !isArchiveView && (
+            <button type="button" onClick={onAddNew} className="mt-5 ob-btn">
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              Add {isHackathon ? "Hackathon" : "Job"}
+            </button>
+          )}
+        </div>
+      )}
 
-        {columns.map((col) => {
+      {/* Grouped Obsidian Status Sections */}
+      <div className="space-y-4">
+        {visibleColumns.map((col) => {
           const style = STATUS_COLORS[col.color] ?? STATUS_COLORS.slate;
           const colEntries = entriesByStatus.get(col.name) ?? [];
           const expanded = isSectionExpanded(col, colEntries.length);
@@ -412,49 +448,42 @@ export function KanbanBoard({
                 e.preventDefault();
                 handleDrop(col);
               }}
-              className={`rounded-xl border overflow-hidden transition-[border-color,box-shadow,background-color] ${
+              className={`border overflow-hidden transition-[border-color,background-color] ${
                 isOver
-                  ? "border-indigo-400 dark:border-indigo-500 ring-2 ring-indigo-500/30 bg-indigo-50/45 dark:bg-indigo-950/20"
-                  : expanded
-                  ? "border-slate-200/85 dark:border-zinc-800/90 bg-slate-100/60 dark:bg-[#111115]"
-                  : "border-slate-200/75 dark:border-zinc-800/75 bg-white/80 dark:bg-[#121216]/80 hover:border-slate-300 dark:hover:border-zinc-700"
+                  ? "border-[var(--accent)] bg-[var(--accent)]/8"
+                  : "border-[var(--ln2)] bg-[var(--sf1)]"
               }`}
             >
-              {/* Crisp Status Section Header (Always Clickable & Drop-Ready) */}
+              {/* Section Header */}
               <div className="relative">
-                <div className={`h-[2px] w-full ${style.bar} ${expanded ? "opacity-100" : "opacity-65"}`} />
+                <div className={`h-[2px] w-full ${style.bar} ${expanded ? "opacity-100" : "opacity-60"}`} />
                 <button
                   type="button"
                   onClick={() => toggleSection(col, colEntries.length)}
-                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left cursor-pointer group/hdr"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer hover:bg-[var(--sf2)]/50 transition"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     {expanded ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover/hdr:text-slate-700 dark:text-zinc-500 dark:group-hover/hdr:text-zinc-200 shrink-0 transition" />
+                      <ChevronDown className="w-4 h-4 text-[var(--tx2)] shrink-0" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover/hdr:text-slate-700 dark:text-zinc-500 dark:group-hover/hdr:text-zinc-200 shrink-0 transition" />
+                      <ChevronRight className="w-4 h-4 text-[var(--tx2)] shrink-0" aria-hidden="true" />
                     )}
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
-                    <h2 className="text-[13px] font-semibold tracking-tight text-slate-800 dark:text-zinc-100 truncate">
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${style.dot}`} />
+                    <h2 className="ob-condensed text-[20px] leading-none text-[var(--tx)] truncate">
                       {col.name}
                     </h2>
-                    <span className="px-1.5 py-0.5 min-w-[22px] text-center rounded-md text-[11px] font-semibold bg-white dark:bg-zinc-800/90 text-slate-600 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-700/70 tabular-nums leading-none">
+                    <span className="px-2 py-0.5 border border-[var(--ln2)] bg-[var(--bg)] font-mono text-[11px] font-semibold text-[var(--tx2)] tabular-nums leading-none">
                       {colEntries.length}
                     </span>
-                    {col.is_terminal && !expanded && colEntries.length > 0 && (
-                      <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-zinc-500">
-                        Click to expand
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {isMovingHere ? (
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-100 dark:bg-indigo-500/25 text-indigo-700 dark:text-indigo-200">
+                      <span className="px-2.5 py-0.5 bg-[var(--accent)] text-[var(--on-accent)] ob-mono text-[10.5px]">
                         Drop to move to {col.name}
                       </span>
                     ) : !expanded && colEntries.length === 0 ? (
-                      <span className="text-[11px] text-slate-400 dark:text-zinc-500">
+                      <span className="ob-mono text-[10.5px] text-[var(--tx3)]">
                         Empty · Drop card here
                       </span>
                     ) : null}
@@ -462,13 +491,14 @@ export function KanbanBoard({
                 </button>
               </div>
 
-              {/* Responsive Card Grid (1 → 2 → 3 → 4 cols) */}
+              {/* Card Grid */}
               {expanded && (
-                <div className="px-3 pb-3 pt-1 border-t border-slate-200/60 dark:border-zinc-800/70">
+                <div className="p-4 border-t border-[var(--ln)] bg-[var(--bg)]/40">
                   {colEntries.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 pt-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
                       {colEntries.map((entry) => {
                         const countdown = getCountdown(entry.deadline);
+                        const waiting = getWaitingInfo(entry.applied_at, entry.created_at);
                         const priorityStyle = PRIORITY_STYLES[entry.priority];
                         const isDragging = draggingId === entry.id;
                         const isMenuOpen = moveMenu?.entryId === entry.id;
@@ -489,61 +519,79 @@ export function KanbanBoard({
                               setDragOverCol(null);
                             }}
                             onClick={() => router.push(`/entries/${entry.id}`)}
-                            className={`relative flex flex-col justify-between bg-white dark:bg-[#18181f] rounded-xl border border-slate-200/85 dark:border-zinc-800/90 pl-3.5 pr-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-md hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-slate-50/25 dark:hover:bg-[#1d1d26] transition cursor-pointer group ${
-                              isDragging ? "opacity-35 scale-[0.98] ring-1 ring-indigo-500/40" : ""
+                            className={`relative flex flex-col justify-between bg-[var(--sf1)] border border-[var(--ln2)] pl-4 pr-3.5 py-3.5 hover:border-[var(--accent)] transition cursor-pointer group ${
+                              isDragging ? "opacity-35 ring-1 ring-[var(--accent)]" : ""
                             }`}
                           >
-                            {/* Subtle Left Priority Strip */}
+                            {/* Left Priority Bar */}
                             {entry.priority !== "low" && (
                               <span
                                 aria-hidden="true"
                                 title={`${priorityStyle.label} priority`}
-                                className={`absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full ${
-                                  entry.priority === "high"
-                                    ? "bg-rose-500"
-                                    : "bg-amber-400/85 dark:bg-amber-400/75"
+                                className={`absolute left-0 top-0 bottom-0 w-[3px] ${
+                                  entry.priority === "high" ? "bg-rose-500" : "bg-amber-400"
                                 }`}
                               />
                             )}
 
-                            {/* Top Block: Title, Hover Actions, Org + Platform/Location */}
+                            {/* Top Block */}
                             <div>
                               <div className="flex items-start justify-between gap-2">
-                                <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition leading-snug line-clamp-2 min-w-0">
+                                <h3 className="text-[15px] font-bold text-[var(--tx)] group-hover:text-[var(--accent-text)] transition leading-snug line-clamp-2 min-w-0">
                                   {entry.title}
                                 </h3>
 
-                                {/* Subtle Hover / Focus Action Bar */}
+                                {/* Card Actions */}
                                 <div
-                                  className={`flex items-center gap-0.5 shrink-0 -mr-1 -mt-0.5 transition-opacity ${
+                                  className={`flex items-center gap-1 shrink-0 transition-opacity ${
                                     isMenuOpen
                                       ? "opacity-100"
-                                      : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                                      : "opacity-80 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                                   }`}
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <button
                                     type="button"
-                                    title="Move to status"
-                                    aria-label={`Move ${entry.title} status`}
+                                    title="Move stage"
+                                    aria-label={`Move ${entry.title} stage`}
                                     onClick={(e) => openMoveMenu(e, entry)}
-                                    className={`p-1 rounded-md transition cursor-pointer ${
+                                    className={`w-7 h-7 inline-flex items-center justify-center border transition cursor-pointer ${
                                       isMenuOpen
-                                        ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
-                                        : "text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800"
+                                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                                        : "border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--tx)]"
                                     }`}
                                   >
-                                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                                    <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
+
+                                  {onToggleArchive && (
+                                    <button
+                                      type="button"
+                                      title={entry.is_archived ? "Restore" : "Archive"}
+                                      aria-label={
+                                        entry.is_archived
+                                          ? `Restore ${entry.title}`
+                                          : `Archive ${entry.title}`
+                                      }
+                                      onClick={() => onToggleArchive(entry.id, !entry.is_archived)}
+                                      className="w-7 h-7 inline-flex items-center justify-center border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] transition cursor-pointer"
+                                    >
+                                      {entry.is_archived ? (
+                                        <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
+                                      ) : (
+                                        <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                                      )}
+                                    </button>
+                                  )}
 
                                   <button
                                     type="button"
                                     title="Edit entry"
                                     aria-label={`Edit ${entry.title}`}
                                     onClick={() => onEditEntry(entry)}
-                                    className="p-1 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                                    className="w-7 h-7 inline-flex items-center justify-center border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--tx)] hover:border-[var(--tx)] transition cursor-pointer"
                                   >
-                                    <Pencil className="w-3.5 h-3.5" />
+                                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
 
                                   {entry.url && (
@@ -552,36 +600,36 @@ export function KanbanBoard({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       title="Open link"
-                                      className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:text-zinc-500 dark:hover:text-indigo-400 dark:hover:bg-indigo-500/15 transition"
+                                      className="w-7 h-7 inline-flex items-center justify-center border border-[var(--ln2)] bg-[var(--bg)] text-[var(--tx2)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] transition"
                                     >
-                                      <ExternalLink className="w-3.5 h-3.5" />
+                                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                     </a>
                                   )}
                                 </div>
                               </div>
 
-                              {/* Subtitle: Organization · Platform · Location/Mode */}
+                              {/* Subtitle */}
                               {(entry.organization || entry.platform || locationOrMode) && (
-                                <div className="mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11.5px] leading-snug text-slate-500 dark:text-zinc-400">
+                                <div className="mt-1.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--tx2)]">
                                   {entry.organization && (
-                                    <span className="font-medium text-slate-700 dark:text-zinc-300 truncate max-w-[160px]">
+                                    <span className="font-medium truncate max-w-[160px]">
                                       {entry.organization}
                                     </span>
                                   )}
                                   {entry.organization && (entry.platform || locationOrMode) && (
-                                    <span className="text-slate-300 dark:text-zinc-600">·</span>
+                                    <span className="text-[var(--tx3)]">/</span>
                                   )}
                                   {entry.platform && (
-                                    <span className="truncate max-w-[100px] text-slate-500 dark:text-zinc-400">
+                                    <span className="truncate max-w-[100px] text-[var(--tx3)]">
                                       {entry.platform}
                                     </span>
                                   )}
                                   {entry.platform && locationOrMode && (
-                                    <span className="text-slate-300 dark:text-zinc-600">·</span>
+                                    <span className="text-[var(--tx3)]">/</span>
                                   )}
                                   {locationOrMode && (
-                                    <span className="inline-flex items-center gap-0.5 truncate max-w-[120px] text-slate-400 dark:text-zinc-500">
-                                      <MapPin className="w-3 h-3 shrink-0" />
+                                    <span className="inline-flex items-center gap-0.5 truncate max-w-[120px] text-[var(--tx3)]">
+                                      <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
                                       <span className="truncate">{locationOrMode}</span>
                                     </span>
                                   )}
@@ -589,75 +637,101 @@ export function KanbanBoard({
                               )}
                             </div>
 
-                            {/* Bottom Block: Deadline + Date, Comp/Prize, Priority & Tags */}
-                            <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-1.5">
-                              {/* Primary Key Info Row */}
+                            {/* Bottom Block */}
+                            <div className="mt-3.5 pt-2.5 border-t border-[var(--ln)] space-y-2">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-                                  {entry.deadline ? (
+                                  {isJob ? (
+                                    <>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-[var(--ln2)] bg-[var(--bg)] font-mono text-[10.5px] text-[var(--tx2)] tabular-nums">
+                                        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        {waiting.shortLabel}
+                                      </span>
+                                      {entry.deadline && (
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-mono font-semibold border ${countdownBadgeClass(
+                                            countdown.urgency
+                                          )}`}
+                                        >
+                                          OA/Int: {countdown.shortLabel}
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : entry.deadline ? (
                                     <span
                                       title={`${countdown.label} (${countdown.formattedDate})`}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold border leading-tight ${countdownBadgeClass(
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-mono font-semibold border ${countdownBadgeClass(
                                         countdown.urgency
                                       )}`}
                                     >
-                                      <Clock className="w-3 h-3 shrink-0" />
+                                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
                                       <span>{countdown.shortLabel}</span>
                                       {countdown.formattedDate && (
-                                        <span className="opacity-75 font-medium">
-                                          · {countdown.formattedDate}
-                                        </span>
+                                        <span className="opacity-75">· {countdown.formattedDate}</span>
                                       )}
                                     </span>
-                                  ) : (
-                                    <span className="text-[10.5px] text-slate-400 dark:text-zinc-500">
-                                      No deadline
+                                  ) : entry.event_start ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-[var(--ln2)] bg-[var(--bg)] font-mono text-[10.5px] text-[var(--tx2)]">
+                                      Event {entry.event_start}
                                     </span>
-                                  )}
+                                  ) : null}
 
                                   {entry.compensation && (
                                     <span
                                       title={entry.compensation}
-                                      className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-emerald-50/85 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-200/75 dark:border-emerald-500/25 max-w-[140px] truncate leading-tight"
+                                      className="inline-flex items-center px-2 py-0.5 border border-[var(--ln2)] bg-[var(--sf2)] font-mono text-[10.5px] text-[var(--tx)] max-w-[140px] truncate tabular-nums"
                                     >
                                       {entry.compensation}
                                     </span>
                                   )}
+
+                                  {isHackathon && entry.outcome && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-mono text-[10.5px] uppercase">
+                                      <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                      {entry.outcome}
+                                    </span>
+                                  )}
+
+                                  {isHackathon && entry.pitch_url && (
+                                    <a
+                                      href={entry.pitch_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-[var(--ln2)] bg-[var(--bg)] font-mono text-[10.5px] text-[var(--accent-text)] hover:border-[var(--accent)]"
+                                    >
+                                      <FileText className="w-3 h-3" aria-hidden="true" />
+                                      Pitch
+                                    </a>
+                                  )}
                                 </div>
 
                                 <span
-                                  className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-500 dark:text-zinc-400 shrink-0"
+                                  className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase text-[var(--tx2)] shrink-0"
                                   title={`${priorityStyle.label} priority`}
                                 >
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full ${priorityStyle.dot}`}
-                                  />
+                                  <span className={`w-1.5 h-1.5 rounded-full ${priorityStyle.dot}`} />
                                   {priorityStyle.label}
                                 </span>
                               </div>
 
-                              {/* Tags or Role/Theme Row */}
-                              {entry.tags.length > 0 ? (
+                              {entry.tags.length > 0 && (
                                 <div className="flex items-center flex-wrap gap-1">
                                   {entry.tags.slice(0, 3).map((tag) => (
                                     <span
                                       key={tag}
-                                      className="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-zinc-800/90 text-slate-600 dark:text-zinc-400 max-w-[100px] truncate leading-none"
+                                      className="px-1.5 py-0.5 border border-[var(--ln)] bg-[var(--bg)] font-mono text-[10px] text-[var(--tx2)] max-w-[110px] truncate"
                                     >
                                       {tag}
                                     </span>
                                   ))}
                                   {entry.tags.length > 3 && (
-                                    <span className="text-[10px] font-medium text-slate-400 dark:text-zinc-500 leading-none">
+                                    <span className="font-mono text-[10px] text-[var(--tx3)]">
                                       +{entry.tags.length - 3}
                                     </span>
                                   )}
                                 </div>
-                              ) : entry.role_or_theme ? (
-                                <div className="text-[11px] text-slate-400 dark:text-zinc-500 truncate">
-                                  {entry.role_or_theme}
-                                </div>
-                              ) : null}
+                              )}
                             </div>
                           </article>
                         );
@@ -665,10 +739,10 @@ export function KanbanBoard({
                     </div>
                   ) : (
                     <div
-                      className={`mt-2 rounded-lg border border-dashed py-4 text-center text-xs transition ${
+                      className={`border border-dashed py-5 text-center ob-mono text-[11px] transition ${
                         isMovingHere
-                          ? "border-indigo-400 bg-indigo-50/70 dark:border-indigo-500/70 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-200 font-medium"
-                          : "border-slate-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500"
+                          ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                          : "border-[var(--ln2)] text-[var(--tx3)]"
                       }`}
                     >
                       {isMovingHere
@@ -683,18 +757,18 @@ export function KanbanBoard({
         })}
       </div>
 
-      {/* Floating Quick-Move Status Popover */}
+      {/* Floating Quick-Move Stage Popover (includes both Active & Auto-Archive stages) */}
       {moveMenu && (
         <div
           ref={menuRef}
           style={{ top: moveMenu.top, left: moveMenu.left }}
-          className="fixed z-50 w-[192px] rounded-xl bg-white dark:bg-[#19191f] border border-slate-200 dark:border-zinc-700/90 shadow-lg py-1.5 px-1"
+          className="fixed z-50 w-[216px] bg-[var(--sf1)] border border-[var(--ln2)] shadow-2xl py-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-            Move to status
+          <div className="px-3 py-1.5 ob-mono text-[10px] text-[var(--tx3)] border-b border-[var(--ln)]">
+            Move to stage
           </div>
-          {columns.map((c) => {
+          {allTypeColumns.map((c) => {
             const cStyle = STATUS_COLORS[c.color] ?? STATUS_COLORS.slate;
             const isCurrent = moveMenu.currentStatus === c.name;
             return (
@@ -707,19 +781,28 @@ export function KanbanBoard({
                   }
                   setMoveMenu(null);
                 }}
-                className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] transition cursor-pointer ${
                   isCurrent
-                    ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold"
-                    : "text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800/70"
+                    ? "bg-[var(--accent)] text-[var(--on-accent)] font-bold"
+                    : "text-[var(--tx)] hover:bg-[var(--sf2)] font-medium"
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${cStyle.dot}`} />
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isCurrent ? "bg-[var(--on-accent)]" : cStyle.dot
+                    }`}
+                  />
                   <span className="truncate">{c.name}</span>
                 </span>
-                {isCurrent && (
-                  <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                )}
+                <span className="flex items-center gap-1 shrink-0">
+                  {c.auto_archive && !isCurrent && (
+                    <span className="font-mono text-[9.5px] uppercase text-[var(--tx3)]">
+                      Archive
+                    </span>
+                  )}
+                  {isCurrent && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </span>
               </button>
             );
           })}
