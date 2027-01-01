@@ -28,20 +28,32 @@ All of your applications, deadlines, notes, and optional API keys stay **100% on
 
 ## Core Features
 
-- **Hybrid URL & Text Extraction Engine** (`src/lib/extractor/`)
-  - Quick-paste URL bar with automatic **Hackathon vs. Job** classification and an editable preview modal before saving.
-  - Platform-aware parsers (**Greenhouse, Lever, Ashby, Devpost, Devfolio, Unstop**) plus JSON-LD, OpenGraph, and text heuristics.
-  - Pasted-text fallback for login-walled or bot-protected job/hackathon pages.
-  - Optional AI enrichment (**Gemini** or **OpenAI**), configurable directly in the in-app **Settings** modal or via `.env.local`.
-- **Dashboard, Deadlines, Table & Kanban Views**
-  - Upcoming deadlines, assessment/interview dates, and submission countdowns with urgency badges.
-  - Searchable, filterable, sortable **Table** view with inline status updates.
-  - Drag-and-drop **Kanban** pipeline boards (separate Hackathons & Jobs pipelines) with custom status columns.
-  - Slide-over detail drawer for notes, submission/resume links, re-extraction, and **CSV / JSON export**.
+- **Hybrid URL, Email & Text Extraction Engine** (`src/lib/extractor/`)
+  - Quick-paste URL bar with automatic **Hackathon vs. Job** classification, smart **duplicate detection** (1-click switch to update an existing entry), and an editable preview modal before saving.
+  - Platform-aware parsers (**Greenhouse, Lever, Ashby, Devpost, Devfolio, Unstop** including multi-round timelines) plus JSON-LD, OpenGraph, and text heuristics.
+  - **Update from Email / Text** diff preview on existing entries — paste an OA invite, shortlist email, or rejection notice to update stages, OA/interview dates, and timestamped notes without creating duplicates.
+  - Optional AI enrichment (**Gemini** or **OpenAI**), configurable directly in **Settings** or via `.env.local`.
+- **Separate Stage-First Jobs & 8-Stage Hackathon Pipelines**
+  - **Jobs Pipeline:** Clickable stage KPIs & filter chips (`Saved`, `Applied`, `Assessment / OA`, `Interview`, `Offer Letter`), `Applied / Waiting` duration tracking, **Follow-Up Due** stale nudges, and auto-archived `Rejected` / `Ghosted` vault (never deleted).
+  - **Hackathons Pipeline:** 8-stage multi-round funnel (`Interested → Applied → Pitch Submitted → Selected → In Hackathon → Won / Not Selected / Lost`) with deadline countdowns, Pitch Deck URL, Team Members, and Result/Outcome fields.
+  - **Table, Kanban & Archive Vault:** Multi-select bulk actions (stage change, archive/restore, mark ghosted), automatic **Stage History** timelines, drag-and-drop Kanban boards, and **CSV / JSON export**.
 - **Native Windows Desktop Experience (`TrackForge.exe`)**
-  - Embedded **WebView2** desktop window with dark/light title bar matching Windows settings.
-  - System tray integration with single-instance protection (closing the window minimizes to tray for instant reopen).
-  - Bundles a portable **Node.js 24** runtime in GitHub Releases so Windows users don't even need Node.js installed.
+  - Embedded **WebView2** desktop window with unified Obsidian themes (**Obsidian Violet**, **Obsidian Lime**, and **Paper** light mode).
+  - Proactive **Windows System Tray Reminders** for upcoming hackathon deadlines and job OAs/interviews (configurable `24h / 48h / 72h` lead time, deduplicated per entry per day, click-to-open entry).
+  - Single-instance system tray integration and bundled **Node.js 24** runtime in GitHub Releases & Microsoft Store builds.
+
+### Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/media/store/01-overview-hero-1920x1080.png" alt="TrackForge Command Overview" /></td>
+    <td><img src="docs/media/store/02-jobs-pipeline-1920x1080.png" alt="TrackForge Stage-First Jobs Pipeline" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/store/03-hackathons-funnel-1920x1080.png" alt="TrackForge 8-Stage Hackathon Funnel" /></td>
+    <td><img src="docs/media/store/04-email-history-reminders-1920x1080.png" alt="TrackForge Entry Detail, Stage History & Email Updates" /></td>
+  </tr>
+</table>
 
 ---
 
